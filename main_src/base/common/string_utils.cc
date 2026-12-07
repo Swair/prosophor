@@ -40,4 +40,63 @@ bool IsUtf8(const std::string& input) {
     return true;
 }
 
+std::string TruncateUtf8(const std::string& input, size_t max_bytes) {
+    if (input.size() <= max_bytes) return input;
+
+    // 截断点下一位若是续字节，说明切在多字节字符中间：
+    // 回退到该字符的起始字节（前缀边界落在 lead/ASCII 字节之后即安全）。
+    size_t cut = max_bytes;
+    while (cut > 0 &&
+           (static_cast<unsigned char>(input[cut]) & 0xC0) == 0x80) {
+        --cut;
+    }
+    return input.substr(0, cut);
+}
+
+std::string SanitizeUtf8(const std::string& input) {
+    std::string out;
+    out.reserve(input.size());
+    size_t i = 0;
+    while (i < input.size()) {
+        const unsigned char c = static_cast<unsigned char>(input[i]);
+        if (c == 0) {
+            out.push_back(' ');
+            ++i;
+            continue;
+        }
+        if (c < 0x80) {
+            out.push_back(static_cast<char>(c));
+            ++i;
+            continue;
+        }
+
+        size_t length = 0;
+        if (c >= 0xC2 && c <= 0xDF) {
+            length = 2;
+        } else if (c >= 0xE0 && c <= 0xEF) {
+            length = 3;
+        } else if (c >= 0xF0 && c <= 0xF4) {
+            length = 4;
+        }
+
+        bool valid = length > 0 && i + length <= input.size();
+        if (valid) {
+            for (size_t j = 1; j < length; ++j) {
+                if ((static_cast<unsigned char>(input[i + j]) & 0xC0) != 0x80) {
+                    valid = false;
+                    break;
+                }
+            }
+        }
+        if (valid) {
+            out.append(input, i, length);
+            i += length;
+        } else {
+            out += "\xEF\xBF\xBD";  // U+FFFD
+            ++i;
+        }
+    }
+    return out;
+}
+
 }  // namespace prosophor

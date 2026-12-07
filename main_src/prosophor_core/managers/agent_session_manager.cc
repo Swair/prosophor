@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "common/log_wrapper.h"
+#include "common/string_utils.h"
 #include "config/config.h"
 #include "managers/agent_role_loader.h"
 #include "common/time_wrapper.h"
@@ -16,11 +17,28 @@
 #include "managers/permission_manager.h"
 #include "core/memory_manager.h"
 #include "core/session_key.h"
+#include "core/vision_service.h"
 #include "providers/llm_provider_router.h"
 
 namespace prosophor {
 
 namespace {
+
+/// 模型无视觉能力时剥离图片，把提示写进消息文本（用户可见，照发文字）。
+std::vector<std::string> StripImagesWhenUnsupported(const AgentSession& session,
+                                                    std::string& message,
+                                                    std::vector<std::string> images) {
+    if (images.empty()) return images;
+    const VisionCapability capability = QueryVisionCapability(session);
+    if (capability.available) return images;
+
+    message += "\n\n[系统提示: 随附的 " + std::to_string(images.size()) +
+               " 张图片未发送：当前模型不支持图片输入";
+    if (!capability.reason.empty()) message += "（" + capability.reason + "）";
+    message += "]";
+    LOG_DEBUG("stripped {} image(s): {}", images.size(), capability.reason);
+    return {};
+}
 
 /// 读取记忆文件并追加到 prompt;文件不存在/为空时静默跳过
 void AppendMemoryFileIfExists(std::ostringstream& prompt,
@@ -315,8 +333,11 @@ void AgentSessionManager::SendToSession(const std::string& session_id,
         auto lock = session->ScopedLock();
         session->SetCurrentSender(sender_id, sender_name);
         // 与 Loop 同锁设置附件：分两次加锁会留下"设图"与"取图"之间的竞态窗口
-        session->SetNextImages(image_paths);
-        AgentCore::Loop(message, *session);
+        std::string effective_message = SanitizeUtf8(message);
+        std::vector<std::string> effective_images =
+            StripImagesWhenUnsupported(*session, effective_message, image_paths);
+        session->SetNextImages(std::move(effective_images));
+        AgentCore::Loop(effective_message, *session);
         if (session->IsStateless()) {
             // 无状态会话：历史/图片一律不跨轮，避免 prompt 膨胀和旧结论锚定
             session->CompactHistory({}, {});
@@ -331,6 +352,15 @@ void AgentSessionManager::SendToSessionAsync(const std::string& session_id,
                                              const std::string& message,
                                              const std::string& sender_id,
                                              const std::string& sender_name) {
+    SendToSessionAsync(session_id, message, std::vector<std::string>{}, sender_id,
+                       sender_name);
+}
+
+void AgentSessionManager::SendToSessionAsync(const std::string& session_id,
+                                             const std::string& message,
+                                             const std::vector<std::string>& image_paths,
+                                             const std::string& sender_id,
+                                             const std::string& sender_name) {
     // pending buffer 模式 —— 连续输入合并为一次 LLM 调用
     //
     // 时序:
@@ -338,10 +368,12 @@ void AgentSessionManager::SendToSessionAsync(const std::string& session_id,
     //   输入 B → 追加 → task_active=true  → return
     //   输入 C → 追加 → task_active=true  → return
     //   Loop(A) 完成后 → ContinueChain → drain [B,C] 合并 → Loop("B\n\nC")
+    // 含图片的批次不合并：逐条 Loop 才能保持图片与本条消息的绑定。
     bool should_start;
     {
         std::lock_guard<std::mutex> lock(pending_mutex_);
-        pending_inputs_[session_id].push_back({message, sender_id, sender_name});
+        pending_inputs_[session_id].push_back(
+            {SanitizeUtf8(message), image_paths, sender_id, sender_name});
         should_start = !task_active_[session_id];
         task_active_[session_id] = true;
     }
@@ -392,8 +424,8 @@ void AgentSessionManager::StartChain(const std::string& session_id,
             }
             session->UpdateLastActive();
 
-            // 批内 sender 全相同(含全空)→ 合并为一次 LLM 调用(原有行为);
-            // sender 混合(群聊多成员连发)→ 逐条 Loop,保持每条消息的归属
+            // 批内 sender 全相同(含全空)且整批无图 → 合并为一次 LLM 调用;
+            // 含图或 sender 混合(群聊多成员连发)→ 逐条 Loop，保持图片归属。
             bool same_sender = true;
             for (size_t i = 1; i < batch.size(); ++i) {
                 if (batch[i].sender_id != batch[0].sender_id ||
@@ -402,7 +434,21 @@ void AgentSessionManager::StartChain(const std::string& session_id,
                     break;
                 }
             }
-            if (same_sender) {
+            const bool any_images =
+                std::any_of(batch.begin(), batch.end(),
+                            [](const PendingInput& entry) {
+                                return !entry.image_paths.empty();
+                            });
+
+            auto finish_turn = [&]() {
+                if (session->IsStateless()) {
+                    session->CompactHistory({}, {});
+                } else if (clear_images_after_turn_) {
+                    session->ClearHistoryImages();
+                }
+            };
+
+            if (same_sender && !any_images) {
                 std::string merged;
                 for (auto& e : batch) {
                     if (!merged.empty()) merged += "\n\n";
@@ -411,14 +457,22 @@ void AgentSessionManager::StartChain(const std::string& session_id,
                 auto lock = session->ScopedLock();
                 session->ClearStopRequested();
                 session->SetCurrentSender(batch[0].sender_id, batch[0].sender_name);
+                session->SetNextImages({});
                 AgentCore::Loop(merged, *session);
+                finish_turn();
             } else {
-                // 群聊混合 sender:逐条 Loop,每条先设置发送者再消费
+                // 逐条 Loop：设置发送者与图片后再消费；无视觉能力时剥离并提示
                 for (auto& e : batch) {
+                    std::string effective_text = std::move(e.text);
+                    std::vector<std::string> effective_images =
+                        StripImagesWhenUnsupported(*session, effective_text,
+                                                   std::move(e.image_paths));
                     auto lock = session->ScopedLock();
                     session->ClearStopRequested();
                     session->SetCurrentSender(e.sender_id, e.sender_name);
-                    AgentCore::Loop(e.text, *session);
+                    session->SetNextImages(std::move(effective_images));
+                    AgentCore::Loop(effective_text, *session);
+                    finish_turn();
                 }
             }
         }

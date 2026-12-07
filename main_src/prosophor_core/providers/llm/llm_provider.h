@@ -171,6 +171,10 @@ class LLMProvider {
     /// 当前装配是否为多模态模型（默认纯文本）。
     virtual bool HasVisionConfig() const { return false; }
 
+    /// provider 是否具备序列化 image 内容块的通路（与模型能力声明无关）。
+    /// HTTP provider 均已实现；进程内 llamacpp 未接 mtmd，图片会被静默丢弃，覆写为 false。
+    virtual bool SupportsImageTransport() const { return true; }
+
     virtual std::string Serialize(const ChatRequest& request) const = 0;
 
     virtual ChatResponse Deserialize(const std::string& json_str) const = 0;

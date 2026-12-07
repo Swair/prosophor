@@ -26,10 +26,22 @@ VoiceChannel::~VoiceChannel() {
 }
 
 void VoiceChannel::PlayAudio(const std::vector<int16_t>& pcm) {
-    if (!streamer_) {
-        streamer_ = std::make_unique<AudioStreamer>(kSampleRate, kChannels);
+    AudioStreamer* streamer = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(streamer_mtx_);
+        if (!streamer_) {
+            streamer_ = std::make_unique<AudioStreamer>(kSampleRate, kChannels);
+        }
+        streamer = streamer_.get();
     }
-    streamer_->PlayAudio(pcm);
+    // SDL_PutAudioStreamData 可能阻塞等缓冲；不要在锁内做
+    streamer->PlayAudio(pcm);
+}
+
+size_t VoiceChannel::QueuedPlaybackSamples() const {
+    std::lock_guard<std::mutex> lock(streamer_mtx_);
+    if (!streamer_) return 0;
+    return static_cast<size_t>(streamer_->QueuedBytes()) / sizeof(int16_t);
 }
 
 void VoiceChannel::InitCapture(CaptureHandler on_capture) {
@@ -77,7 +89,10 @@ void VoiceChannel::Stop() {
         capture_->Stop();
         capture_.reset();
     }
-    if (streamer_) streamer_.reset();
+    {
+        std::lock_guard<std::mutex> lock(streamer_mtx_);
+        streamer_.reset();
+    }
 
     on_capture_ = nullptr;
 

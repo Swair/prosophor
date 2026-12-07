@@ -189,7 +189,7 @@ clean_sdl: clean_sdl_full
 # ==============================================================================
 
 build_web:
-	$(call build_form_variant,$(BUILD_DIR_WEB),OFF,OFF,-DPROSOPHOR_BUILD_WEB_FRONTEND=ON)
+	$(call build_form_variant,$(BUILD_DIR_WEB),OFF,OFF,-DPROSOPHOR_WEB=ON -DPROSOPHOR_BUILD_WEB_FRONTEND=ON)
 run_web:
 	$(call run_variant,$(INSTALL_DIR_WEB),prosophor_web,--host 0.0.0.0)
 clean_web:

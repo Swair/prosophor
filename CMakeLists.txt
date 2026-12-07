@@ -68,6 +68,8 @@ option(PROSOPHOR_AICODING "Build ai_coding terminal application (default form)" 
 option(PROSOPHOR_WEB "Build web server application (prosophor_web)" OFF)
 # Windows SDL 本地 TTS/ASR：MeloTTS + SenseVoice（sherpa-onnx 预编译运行时）
 option(PROSOPHOR_BUILD_SHERPA_VOICE "Build sherpa-onnx local TTS/ASR backends (Windows)" OFF)
+# 单元测试（tests/ 独立工程，GoogleTest）：默认关闭
+option(PROSOPHOR_BUILD_TESTS "Build unit test executables from tests/unittest" OFF)
 
 ############################################# Debug borders (optional) #####################################
 
@@ -239,7 +241,28 @@ find_package(OpenSSL REQUIRED)
 find_package(CURL REQUIRED)
 find_package(OpenMP)
 
+# ---- 能力自动探测（一次判定，下游只消费结论，不设手工入参）----
+# curl_ws_*（WebSocket）需要 libcurl >= 7.86
+set(PROSOPHOR_CURL_HAS_WS OFF)
+if(DEFINED CURL_VERSION_STRING AND NOT CURL_VERSION_STRING VERSION_LESS "7.86")
+    set(PROSOPHOR_CURL_HAS_WS ON)
+endif()
+
+# 内建浏览器工具（CDP over WS）：NutriBot 板级形态不编译；其余形态跟随 curl 能力
+set(PROSOPHOR_BROWSER_TOOLS_AVAILABLE ${PROSOPHOR_CURL_HAS_WS})
+if(PROSOPHOR_NUTRIBOT)
+    set(PROSOPHOR_BROWSER_TOOLS_AVAILABLE OFF)
+endif()
+
+message(STATUS "capability: curl_ws=${PROSOPHOR_CURL_HAS_WS} "
+               "browser_tools=${PROSOPHOR_BROWSER_TOOLS_AVAILABLE}")
+
 add_subdirectory(main_src)
+
+if(PROSOPHOR_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
 
 
 

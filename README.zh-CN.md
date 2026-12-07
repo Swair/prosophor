@@ -27,8 +27,8 @@
 - [LLM 提供者与模型切换](#llm-提供者与模型切换)
 - [工具系统](#工具系统)
 - [配置指南](#配置指南)
-- [MCP 协议](#mcp-协议)
 - [SDL 桌面精灵 UI](#sdl-桌面精灵-ui)
+- [IM 机器人（QQ / 飞书）](#im-机器人qq--飞书)
 - [上下文压缩与记忆](#上下文压缩与记忆)
 - [权限管理](#权限管理)
 - [技能系统](#技能系统)
@@ -64,7 +64,7 @@ Prosophor 是一个基于 **C++17 原生构建**的主动式 Agentic CLI。它�
 | **交互范式** | 被动响应 + 主动触发双模式 |
 | **支持 LLM** | Anthropic (Claude)、OpenAI 兼容 (DeepSeek/GPT/MiniMax)、Ollama (本地模型)、llama.cpp (进程内 GGUF 推理) |
 | **前端** | 终端 TUI + SDL 桌面精灵（透明精灵窗口、多角色、语音气泡、TTS 语音、语音输入） |
-| **附加功能** | LSP 集成、Cron 调度器、MCP 协议、国际化、子代理委派、计划模式 |
+| **附加功能** | LSP 集成、Cron 调度器、IM 机器人（QQ / 飞书）、国际化、子代理委派、计划模式 |
 
 ---
 
@@ -93,8 +93,8 @@ Prosophor 的架构建立在**引擎与表现层的清晰分离**之上。`proso
   │  │ 工具注册 │ 会话管理 │ 供应商   │ 命令注册  │             │
   │  │   表     │  器      │ 路由器   │   器     │             │
   │  ├──────────┼──────────┼──────────┼──────────┤             │
-  │  │ 记忆管理 │  LSP     │  MCP     │  Cron    │             │
-  │  │   器     │ 管理器   │  客户端  │ 调度器   │             │
+  │  │ 记忆管理 │  LSP     │  Token   │  Cron    │             │
+  │  │   器     │ 管理器   │ Tracker  │ 调度器   │             │
   │  └──────────┴──────────┴──────────┴──────────┘             │
   └────────────────────────────────────────────────────────────┘
 ```
@@ -327,7 +327,6 @@ Prosophor 将所有 LLM 供应商抽象到统一接口之后，支持在会话�
 | **Shell 执行** | `bash`、`background_run`（长期运行的后台 Shell 会话） |
 | **搜索** | `web_search`（Brave/Tavily/DuckDuckGo）、`web_fetch` |
 | **Git** | `git_status`、`git_diff`、`git_log`、`git_commit`、`git_add`、`git_branch` |
-| **MCP** | `mcp_list_tools`、`mcp_call_tool`、`mcp_list_resources`、`mcp_read_resource` |
 | **记忆** | `memory_search`、`memory_get` |
 | **Token** | `token_count`、`token_usage` |
 | **Agent** | 通过 `SubagentCoordinator` 进行子代理委派 |
@@ -375,30 +374,6 @@ Prosophor 将所有 LLM 供应商抽象到统一接口之后，支持在会话�
 ### 模型自动启动
 
 当 `auto_start: true` 时，引擎在创建任何会话前自动启动进程内 llama.cpp 推理。
-
----
-
-## MCP 协议
-
-Prosophor 实现了完整的 **Model Context Protocol (MCP)** 客户端，用于标准化工具/资源/提示共享。
-
-### 传输方式
-
-| 传输方式 | 说明 |
-|----------|------|
-| **stdio** | 服务器作为子进程 stdin/stdout |
-| **SSE** | 通过 HTTP 的服务端推送事件 |
-| **WebSocket** | 双向 WebSocket |
-
-### MCP 服务器管理
-
-- `/mcp list` — 列出已连接的服务器
-- `/mcp add <名称> <类型> <配置>` — 添加服务器
-- `/mcp remove <名称>` — 移除服务器
-
-### MCP 客户端能力
-
-MCP 客户端可以连接服务器（stdio、SSE 或 WebSocket）、发现工具、调用工具、读取资源和获取提示。MCP 工具动态注册到 ToolRegistry 中（使用 `mcp__{server}__{tool}` 命名约定），作为原生工具暴露给 LLM。
 
 ---
 
@@ -460,6 +435,46 @@ VirtualSprite（单例）
 ### 状态到视觉的映射
 
 Agent 状态观察器将运行时状态映射到视觉属性：`THINKING` 触发角色思考动画、`EXECUTING_TOOL` 显示工具执行指示器、`STREAM_CONTENT_TYPING` 显示打字动画、`STATE_ERROR` 显示错误状态视觉反馈。
+
+---
+
+## IM 机器人（QQ / 飞书）
+
+SDL 桌面端可以同时托管多个官方 IM 机器人（QQ、飞书）：群里有人 @ 某个机器人时，消息进入该 bot 的**唯一全局会话**（角色可配置），回复发回群里。所有群共享这个 bot 的会话与记忆；每条消息会带上「群 + 发言人」前缀，模型据此区分来源。
+
+### 配置步骤
+
+桌面端打开 **IM 通信 → IM 机器人**，点 **新建 IM Bot**，展开折叠的**参数**区，**类型**选 `QQ` 或 `飞书`，填写 `App ID` / `App Secret`、选择`角色`，勾选启用后 **Save**。该 bot 的聊天记录会直接显示在同一个页面（运行中每 2 秒刷新）。
+
+- **QQ**：在 [q.qq.com](https://q.qq.com) 注册机器人并开通群聊能力（沙箱即可），拉进测试群。
+- **飞书**：在 [open.feishu.cn](https://open.feishu.cn) 创建企业自建应用，添加**机器人**能力，开通权限 `im:message`、`im:message.group_at_msg`、`im:message:send_as_bot`，事件订阅选**长连接**并订阅 `im.message.receive_v1`（无需公网回调地址），发布版本后把机器人拉进群。
+
+每个 bot 是 `~/.prosophor/im_bots/<id>.json` 一个文件：
+
+```json
+{
+  "id": "qq-bot",
+  "name": "QQ Bot",
+  "type": "qq",
+  "enabled": true,
+  "app_id": "100xxxxx",
+  "client_secret": "${QQ_BOT_SECRET}",
+  "role": "default",
+  "allowed_groups": []
+}
+```
+
+- `type` 取 `qq` 或 `feishu`；飞书同样使用 `app_id` / `client_secret`（App ID / App Secret）。
+- `client_secret` 支持 `${ENV}` 引用，可把密钥放在环境变量里。
+- `allowed_groups` 是群白名单（QQ 填 `group_openid`，飞书填 `chat_id` / `oc_xxx`），空 = 不限群。
+- 需要 libcurl 支持 WebSocket（默认桌面构建满足）；飞书走 WebSocket 长连接，无需公网 IP。
+
+### 行为与限制
+
+- 仅处理群内 @ 消息（飞书单聊消息忽略）；纯文字；每轮只发一条完整回复（不做 token 流式）。
+- QQ 被动回复窗口 5 分钟、同一入站消息最多 5 次；超长回复会截断。
+- 单会话路由：同一轮里两个群先后发言时，回复发给最近的群。
+- 每个 bot 一个 worker（WebSocket 网关 + 出站队列）跑在 SDL 进程内，断线指数退避重连。
 
 ---
 
@@ -602,7 +617,7 @@ LSP 管理器提供语言服务器协议集成：跳转到定义、查找引用�
 | `/role` | 切换角色 | `/roles` | 列出角色 |
 | `/session` | 会话管理 | `/sessions` | 列出会话 |
 | `/resume` | 恢复上次会话 | `/setup` | 自动配置本地模型 |
-| `/mcp` | MCP 服务器 | `/skills` | 列出/使用技能 |
+| `/skills` | 列出/使用技能 | `/plugins` | 插件管理 |
 | `/cost` | 成本统计 | `/status` | Git 状态 |
 | `/diff` | Git diff | `/commit` | Git 提交 |
 | `/tasks` | 任务管理 | `/config` | 编辑配置 |
@@ -611,8 +626,7 @@ LSP 管理器提供语言服务器协议集成：跳转到定义、查找引用�
 | `/memory` | 记忆管理 | `/summary` | 会话摘要 |
 | `/permissions` | 权限设置 | `/history` | 会话历史 |
 | `/workspace` | 设置/查看工作区 | `/schedule` | Cron 任务管理 |
-| `/plugins` | 插件管理 | `/token` | Token 用量 |
-| `/bye` | 退出 | | |
+| `/token` | Token 用量 | `/bye` | 退出 |
 
 ---
 
@@ -749,7 +763,6 @@ cd build && ctest --output-on-failure
 │   │   ├── agents/             # SubagentCoordinator、TaskManager、PlanModeManager
 │   │   ├── config/             # 配置系统
 │   │   ├── managers/           # 会话、记忆、插件、权限、触发、token、技能、后台任务管理
-│   │   ├── mcp/                # MCP 协议客户端（stdio/SSE/WebSocket）
 │   │   ├── network/            # HTTP 客户端（libcurl）、WebSocket 客户端
 │   │   ├── providers/          # LLM 供应商（Anthropic、OpenAI、Ollama、LlamaCpp）、TTS、ASR
 │   │   ├── services/           # LSP、Cron、TTS 扬声器

@@ -8,6 +8,7 @@
 #include "virtual_sprite/components/chat_panel.h"
 #include <memory>
 #include <string>
+#include <vector>
 #include <functional>
 
 namespace prosophor {
@@ -23,8 +24,17 @@ public:
     bool IsVisible() const { return media_engine::Widget::IsVisible(); }
     void Toggle();
 
-    using MessageSubmitCallback = std::function<void(const std::string&)>;
+    using MessageSubmitCallback =
+        std::function<void(const std::string&, const std::vector<std::string>&)>;
     void SetOnSubmit(MessageSubmitCallback cb) { on_submit_ = std::move(cb); }
+
+    /// 附件入口：拖拽/粘贴路径由宿主转给输入面板；upload_dir 用于剪贴板图片落盘。
+    void AddAttachment(const std::string& path) {
+        if (input_panel_) input_panel_->AddAttachment(path);
+    }
+    void SetUploadDir(const std::string& dir) {
+        if (input_panel_) input_panel_->SetUploadDir(dir);
+    }
 
     /// Mic toggle passthrough to InputPanel
     void SetOnMicToggle(media_engine::InputPanel::MicToggleCallback cb) {

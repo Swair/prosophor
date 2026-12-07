@@ -126,10 +126,12 @@ bool Sprite::Create() {
     speech_bubble_->SetAssistantRoleName(name_);
 
     // ── SpeechBubble onSubmit callback ──
-    speech_bubble_->SetOnSubmit([this](const std::string& msg) {
-        // 异步：同步版本会在 UI 线程跑完整个 Loop，阻塞渲染
-        AgentEngine::GetInstance().SendUserMessageAsync(session_id_, msg);
-    });
+    speech_bubble_->SetUploadDir((ProsophorConfig::BaseDir() / "uploads").string());
+    speech_bubble_->SetOnSubmit(
+        [this](const std::string& msg, const std::vector<std::string>& images) {
+            // 异步：同步版本会在 UI 线程跑完整个 Loop，阻塞渲染
+            AgentEngine::GetInstance().SendUserMessageAsync(session_id_, msg, images);
+        });
 
     // ── Global VoiceEngine singleton (ASR + TTS) ──
     VoiceEngine::GetInstance();
@@ -155,6 +157,11 @@ bool Sprite::Create() {
                 break;
         }
     });
+
+    mc.RegDropFileHandler(sprite_window_,
+                          [this](media_engine::Window*, const std::string& path) {
+                              speech_bubble_->AddAttachment(path);
+                          });
 
     // ── Render handler: pet + speech bubble (via widget tree) + context menu ──
     mc.RegRenderHandler(sprite_window_, [this]() {

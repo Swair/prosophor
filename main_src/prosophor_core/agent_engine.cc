@@ -12,6 +12,7 @@
 #include "common/file_utils.h"
 #include "core/memory_manager.h"
 #include "core/session_key.h"
+#include "core/vision_service.h"
 #include "managers/agent_session_manager.h"
 #include "managers/agent_role_loader.h"
 #include "managers/active_trigger_manager.h"
@@ -298,6 +299,36 @@ void AgentEngine::SendUserMessageAsync(const std::string& session_id, const std:
     } catch (const std::exception& e) {
         LOG_ERROR("SendToSessionAsync error (session={}): {}", session_id, e.what());
     }
+}
+
+void AgentEngine::SendUserMessageAsync(const std::string& session_id,
+                                       const std::string& text,
+                                       const std::vector<std::string>& image_paths,
+                                       const std::string& sender_id,
+                                       const std::string& sender_name) {
+    if (!text.empty() && text[0] == '/') {
+        HandleCommand(text, session_id);
+        return;
+    }
+    try {
+        session_manager_->SendToSessionAsync(session_id, text, image_paths,
+                                             sender_id, sender_name);
+    } catch (const std::exception& e) {
+        LOG_ERROR("SendToSessionAsync(image) error (session={}): {}", session_id,
+                  e.what());
+    }
+}
+
+bool AgentEngine::SessionSupportsImageInput(const std::string& session_id,
+                                            std::string* reason) const {
+    const AgentSession* session = session_manager_->GetSession(session_id);
+    if (!session) {
+        if (reason) *reason = "会话不存在";
+        return false;
+    }
+    const VisionCapability capability = QueryVisionCapability(*session);
+    if (reason) *reason = capability.reason;
+    return capability.available;
 }
 
 bool AgentEngine::HandleCommand(const std::string& line, const std::string& session_id) {

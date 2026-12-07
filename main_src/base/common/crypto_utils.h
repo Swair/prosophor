@@ -7,6 +7,7 @@
 #include <cstring>
 #include <iomanip>
 #include <openssl/evp.h>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <string>
@@ -38,6 +39,47 @@ inline std::string Base64Encode(const std::vector<uint8_t>& data) {
         out.push_back(i + 1 < data.size() ? table[(n >> 6) & 0x3F] : '=');
         out.push_back('=');
     }
+    return out;
+}
+
+/// Base64Decode - 标准 base64 解码（容忍空白/换行与省略的尾部填充）。
+/// 非法字符、数据后出现填充、填充超过 2 个时返回 std::nullopt。
+inline std::optional<std::vector<uint8_t>> Base64Decode(const std::string& input) {
+    auto DecodeChar = [](unsigned char c) -> int {
+        if (c >= 'A' && c <= 'Z') return c - 'A';
+        if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+        if (c >= '0' && c <= '9') return c - '0' + 52;
+        if (c == '+') return 62;
+        if (c == '/') return 63;
+        return -1;
+    };
+
+    std::vector<uint8_t> out;
+    out.reserve(input.size() * 3 / 4);
+
+    uint32_t buffer = 0;
+    int bits = 0;
+    int padding = 0;
+    for (unsigned char c : input) {
+        if (c == '\r' || c == '\n' || c == ' ' || c == '\t') continue;
+        if (c == '=') {
+            ++padding;
+            continue;
+        }
+        if (padding > 0) return std::nullopt;  // 填充之后不允许再出现数据
+        int value = DecodeChar(c);
+        if (value < 0) return std::nullopt;
+        buffer = (buffer << 6) | static_cast<uint32_t>(value);
+        bits += 6;
+        if (bits >= 8) {
+            bits -= 8;
+            out.push_back(static_cast<uint8_t>((buffer >> bits) & 0xFF));
+        }
+    }
+    if (padding > 2) return std::nullopt;
+    if (bits == 6) return std::nullopt;  // 长度模 4 为 1，不是合法 base64
+    // 尾部不够一字节的余位必须为零（标准编码器产出的都是 0）
+    if (bits > 0 && (buffer & ((1u << bits) - 1)) != 0) return std::nullopt;
     return out;
 }
 

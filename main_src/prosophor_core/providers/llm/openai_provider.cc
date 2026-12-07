@@ -8,6 +8,7 @@
 #include "common/log_wrapper.h"
 
 #include "network/curl_client.h"
+#include "providers/llm/image_utils.h"
 #include "providers/llm/llm_provider.h"
 #include "core/messages_schema.h"
 #include "providers/llm/detail/openai_stream_handler.h"
@@ -111,17 +112,18 @@ std::string OpenAIProvider::Serialize(const ChatRequest& request) const {
 
 nlohmann::json OpenAIProvider::SerializeMessageContent(
     const std::vector<ContentSchema>& content) const {
-    // Check for tool-related content
+    // Check for tool / image content that needs the array format
     bool has_tool_content = false;
     for (const auto& block : content) {
-        if (block.type == "tool_use" || block.type == "tool_result") {
+        if (block.type == "tool_use" || block.type == "tool_result" ||
+            block.type == "image") {
             has_tool_content = true;
             break;
         }
     }
 
     if (has_tool_content) {
-        // Use array format for tool messages
+        // Use array format for tool / image messages
         nlohmann::json content_arr = nlohmann::json::array();
         for (const auto& block : content) {
             if (block.type == "text" || block.type == "thinking") {
@@ -136,6 +138,17 @@ nlohmann::json OpenAIProvider::SerializeMessageContent(
                 block_json["type"] = "text";
                 block_json["text"] = block.content;
                 content_arr.push_back(block_json);
+            } else if (block.type == "image") {
+                const std::string path = block.input.value("path", "");
+                const std::string data_url = ReadImageDataUrl(path);
+                if (data_url.empty()) {
+                    LOG_ERROR("[openai] 图片读取失败: {}", path);
+                    continue;
+                }
+                nlohmann::json block_json;
+                block_json["type"] = "image_url";
+                block_json["image_url"] = {{"url", data_url}};
+                content_arr.push_back(std::move(block_json));
             }
         }
         return content_arr;

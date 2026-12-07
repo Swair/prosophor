@@ -3,6 +3,8 @@
 
 #include "network/websocket_client.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <thread>
@@ -12,9 +14,22 @@
 
 namespace prosophor {
 
+namespace {
+// 单帧上限：大消息自行分片（除最后一帧外置 CURLWS_CONT），
+// 避免依赖 curl_ws_send 的隐式部分发送语义。
+constexpr size_t kSendChunkBytes = 16 * 1024;
+constexpr int kSendRetrySleepMs = 10;
+constexpr int kSendTimeoutSeconds = 5;
+}  // namespace
+
 // Apply proxy settings from environment variables (https_proxy, http_proxy, no_proxy)
 // This is needed because libcurl on Windows doesn't reliably read lowercase env vars.
-static void ApplyProxyFromEnv(CURL* curl) {
+// no_proxy 非空时强制 CURLOPT_NOPROXY：本地 CDP 等 loopback 流量不能走系统代理。
+static void ApplyProxyFromEnv(CURL* curl, const std::string& no_proxy) {
+    if (!no_proxy.empty()) {
+        curl_easy_setopt(curl, CURLOPT_NOPROXY, no_proxy.c_str());
+    }
+
     const char* proxy = nullptr;
     // Try https_proxy first for wss:// URLs
     (proxy = std::getenv("HTTPS_PROXY"))   ||
@@ -24,10 +39,12 @@ static void ApplyProxyFromEnv(CURL* curl) {
     if (proxy && proxy[0]) {
         LOG_DEBUG("WebSocket: using proxy {}", proxy);
         curl_easy_setopt(curl, CURLOPT_PROXY, proxy);
-        if (const char* no_proxy = std::getenv("NO_PROXY")) {
-            curl_easy_setopt(curl, CURLOPT_NOPROXY, no_proxy);
-        } else if (const char* no_proxy_lower = std::getenv("no_proxy")) {
-            curl_easy_setopt(curl, CURLOPT_NOPROXY, no_proxy_lower);
+        if (no_proxy.empty()) {
+            if (const char* env_no_proxy = std::getenv("NO_PROXY")) {
+                curl_easy_setopt(curl, CURLOPT_NOPROXY, env_no_proxy);
+            } else if (const char* env_no_proxy_lower = std::getenv("no_proxy")) {
+                curl_easy_setopt(curl, CURLOPT_NOPROXY, env_no_proxy_lower);
+            }
         }
     } else {
         LOG_DEBUG("WebSocket: no proxy set, connecting directly");
@@ -62,7 +79,8 @@ WebSocketClient& WebSocketClient::operator=(WebSocketClient&& other) noexcept {
     return *this;
 }
 
-bool WebSocketClient::Connect(const std::string& url, struct curl_slist* headers) {
+bool WebSocketClient::Connect(const std::string& url, struct curl_slist* headers,
+                              const std::string& no_proxy) {
     Close();
 
     curl_ = curl_easy_init();
@@ -75,7 +93,7 @@ bool WebSocketClient::Connect(const std::string& url, struct curl_slist* headers
     curl_easy_setopt(curl_, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl_, CURLOPT_SSL_VERIFYPEER, 0L);
     curl_easy_setopt(curl_, CURLOPT_SSL_VERIFYHOST, 0L);
-    ApplyProxyFromEnv(curl_);
+    ApplyProxyFromEnv(curl_, no_proxy);
     curl_easy_setopt(curl_, CURLOPT_TIMEOUT, 30L);
     curl_easy_setopt(curl_, CURLOPT_CONNECTTIMEOUT, 10L);
     curl_easy_setopt(curl_, CURLOPT_CONNECT_ONLY, 2L);
@@ -104,13 +122,53 @@ bool WebSocketClient::Send(const uint8_t* data, size_t len, bool binary) {
         error_ = "not connected";
         return false;
     }
-    size_t sent = 0;
-    CURLcode res = curl_ws_send(curl_, data, len, &sent, 0,
-                                 binary ? CURLWS_BINARY : CURLWS_TEXT);
-    if (res != CURLE_OK) {
-        error_ = std::string(curl_easy_strerror(res));
-        LOG_ERROR("WebSocket: send failed: {} (errbuf: {})", error_, errbuf_);
-        return false;
+
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(kSendTimeoutSeconds);
+
+    // 空消息也要发送一个空帧（CDP 不会用到，但保持语义完整）。
+    if (len == 0) {
+        size_t sent = 0;
+        CURLcode res = curl_ws_send(curl_, data, 0, &sent, 0,
+                                    binary ? CURLWS_BINARY : CURLWS_TEXT);
+        if (res != CURLE_OK) {
+            error_ = std::string(curl_easy_strerror(res));
+            LOG_ERROR("WebSocket: send failed: {} (errbuf: {})", error_, errbuf_);
+            return false;
+        }
+        return true;
+    }
+
+    size_t offset = 0;
+    while (offset < len) {
+        const size_t chunk_len = std::min(kSendChunkBytes, len - offset);
+        const bool is_final_fragment = (offset + chunk_len == len);
+        unsigned flags = binary ? CURLWS_BINARY : CURLWS_TEXT;
+        if (!is_final_fragment) flags |= CURLWS_CONT;
+
+        size_t frame_sent = 0;
+        while (frame_sent < chunk_len) {
+            size_t sent = 0;
+            CURLcode res = curl_ws_send(curl_, data + offset + frame_sent,
+                                        chunk_len - frame_sent, &sent, 0, flags);
+            if (res == CURLE_OK) {
+                frame_sent += sent;
+                continue;
+            }
+            if (res == CURLE_AGAIN) {
+                if (std::chrono::steady_clock::now() > deadline) {
+                    error_ = "send timed out";
+                    LOG_ERROR("WebSocket: send timed out after {}s", kSendTimeoutSeconds);
+                    return false;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(kSendRetrySleepMs));
+                continue;
+            }
+            error_ = std::string(curl_easy_strerror(res));
+            LOG_ERROR("WebSocket: send failed: {} (errbuf: {})", error_, errbuf_);
+            return false;
+        }
+        offset += chunk_len;
     }
     return true;
 }

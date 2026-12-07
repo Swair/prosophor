@@ -6,6 +6,7 @@
 #include "core/session_key.h"
 #include "common/time_wrapper.h"
 #include "common/file_utils.h"
+#include "common/string_utils.h"
 #include "config/config.h"
 
 #include <sstream>
@@ -57,7 +58,7 @@ std::string BuildExtractionPrompt(const std::vector<MessageSchema>& messages) {
         }
         for (auto& block : msg.content) {
             if (block.type == "text" || block.type == "thinking") {
-                auto text = block.text.substr(0, 500);
+                auto text = TruncateUtf8(block.text, 500);
                 p << role << ": " << text << "\n\n";
             } else if (block.type == "tool_use") {
                 p << role << " [Using tool: " << block.name << "]\n";
@@ -66,7 +67,7 @@ std::string BuildExtractionPrompt(const std::vector<MessageSchema>& messages) {
             }
         }
     }
-    return p.str();
+    return SanitizeUtf8(p.str());
 }
 
 std::string BuildSummaryPrompt(const std::vector<MessageSchema>& messages) {
@@ -82,9 +83,9 @@ std::string BuildSummaryPrompt(const std::vector<MessageSchema>& messages) {
         std::string role = (msg.role == "user") ? "User" : "Assistant";
         for (auto& block : msg.content)
             if (block.type == "text" || block.type == "thinking")
-                p << role << ": " << block.text.substr(0, 500) << "\n\n";
+                p << role << ": " << TruncateUtf8(block.text, 500) << "\n\n";
     }
-    return p.str();
+    return SanitizeUtf8(p.str());
 }
 
 /// 旧四类 → 新四类映射(兼容升级前的提取结果)

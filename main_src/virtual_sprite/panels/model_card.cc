@@ -1,4 +1,5 @@
 #include <cstring>
+#include "common/i18n.h"
 #include "virtual_sprite/panels/model_card.h"
 #include "virtual_sprite/panels/panel_helpers.h"
 
@@ -21,6 +22,7 @@ std::string ModelCard::Id(const char* suf) const {
 
 void ModelCard::Render() {
     static const auto bg = media_engine::Colors::BluePale;
+    auto& L = I18n::Instance();
     auto _pad = media_engine::ScopedStyleVar::WindowPadding(8.0f * sm_, 4.0f * sm_);
     BorderedContainer container(
         ("##mdl_card_" + std::to_string(entry_idx_) + "_" + model_key_).c_str(),
@@ -54,6 +56,14 @@ void ModelCard::Render() {
 
     row("context_window", [&](float) {
         media_engine::ImGuiWidget::InputInt(Id("cw").c_str(), &config_.context_window);
+    });
+
+    // 视觉声明：含 image 才允许把工具截图/视觉分析注入上下文（远程模型默认 text）。
+    row(L.Get("model_card_input_image").c_str(), [&](float) {
+        bool image_input = config_.SupportsImageInput();
+        if (media_engine::ImGuiWidget::Checkbox(Id("img").c_str(), &image_input)) {
+            config_.SetImageInputEnabled(image_input);
+        }
     });
 }
 

@@ -94,7 +94,7 @@ export default function ChatPage() {
         <footer className="chat-footer">
           <ChatInput
             disabled={!connected}
-            onSend={(text) => sendMessage(chatKey, text)}
+            onSend={(text, images) => sendMessage(chatKey, text, images)}
             onStop={() => stop(chatKey)}
             streaming={state === 'streaming' || state === 'thinking' || state === 'working'}
           />

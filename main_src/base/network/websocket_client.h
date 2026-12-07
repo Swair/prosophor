@@ -34,8 +34,13 @@ class WebSocketClient {
     /// Connect to a WebSocket URL (wss:// or ws://).
     /// @param url        The WebSocket endpoint URL.
     /// @param headers    Optional HTTP headers for the upgrade request (may be null).
+    /// @param no_proxy   Optional comma-separated proxy exceptions (e.g.
+    ///                   "localhost,127.0.0.1,::1"). Non-empty forces
+    ///                   CURLOPT_NOPROXY so loopback traffic is never routed
+    ///                   through a system proxy.
     /// @return true on success, false on failure (call last_error() for details).
-    bool Connect(const std::string& url, struct curl_slist* headers = nullptr);
+    bool Connect(const std::string& url, struct curl_slist* headers = nullptr,
+                 const std::string& no_proxy = "");
 
     /// Send a TEXT or BINARY frame.
     /// @param data     Pointer to the data to send.

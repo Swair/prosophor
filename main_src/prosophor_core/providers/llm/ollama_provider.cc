@@ -9,6 +9,7 @@
 #include "common/string_utils.h"
 #include "platform/platform.h"
 #include "network/curl_client.h"
+#include "providers/llm/image_utils.h"
 #include "providers/llm/detail/ollama_stream_handler.h"
 
 using namespace nlohmann;
@@ -54,6 +55,7 @@ nlohmann::json OllamaProvider::SerializeMessage(const MessageSchema& msg) const 
 
     // Build content string (skip thinking — Ollama doesn't need past thinking in history)
     std::string content;
+    std::vector<std::string> images;  // Ollama /api/chat: 每消息 images 字段（纯 base64）
     for (const auto& block : msg.content) {
         if (block.type == "thinking") {
             continue;
@@ -74,10 +76,21 @@ nlohmann::json OllamaProvider::SerializeMessage(const MessageSchema& msg) const 
                 content += "\n";
             }
             content += "[Tool result: " + block.content + "]";
+        } else if (block.type == "image") {
+            const std::string path = block.input.value("path", "");
+            std::string data;
+            if (!ReadImageBase64(path, data)) {
+                LOG_ERROR("[ollama] 图片读取失败: {}", path);
+                continue;
+            }
+            images.push_back(std::move(data));
         }
     }
 
     msg_json["content"] = content;
+    if (!images.empty()) {
+        msg_json["images"] = std::move(images);
+    }
     return msg_json;
 }
 

@@ -140,6 +140,17 @@ class AgentEngine : public Noncopyable {
                          const std::string& sender_id = "",
                          const std::string& sender_name = "");
 
+    /// 异步发送并随附图片（图片绑定本条消息；前端附件入口用）。
+    void SendUserMessageAsync(const std::string& session_id, const std::string& text,
+                              const std::vector<std::string>& image_paths,
+                              const std::string& sender_id = "",
+                              const std::string& sender_name = "");
+
+    /// 当前会话模型是否接受图片输入（前端附件按钮/发送前门控）。
+    /// reason 非空时写回不可用原因（可操作提示）。
+    bool SessionSupportsImageInput(const std::string& session_id,
+                                   std::string* reason = nullptr) const;
+
     /// Stop a specific session.
     void StopSession(const std::string& session_id);
 

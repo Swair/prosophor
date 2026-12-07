@@ -223,7 +223,8 @@ PermissionResult PermissionManager::CheckPermission(
     if (deny_rule) {
         LOG_DEBUG("Permission DENIED by rule: tool={}, command={}, path={}",
                   tool_name, ExtractCommand(tool_name, input), ExtractPath(tool_name, input));
-        RecordDenial(tool_name, input);
+        // 已持有 mutex_，不能调用会再次加锁的 RecordDenial
+        denial_counts_[tool_name]++;
         return PermissionResult::Deny("Matched deny rule");
     }
 
@@ -241,9 +242,12 @@ PermissionResult PermissionManager::CheckPermission(
     }
 
     // Check fallback to allow due to repeated denials
-    if (ShouldFallbackToAllow(tool_name)) {
-        LOG_INFO("Fallback to ALLOW for tool={} after {} denials",
-                 tool_name, GetDenialCount(tool_name));
+    // （直接读 denial_counts_：ShouldFallbackToAllow/GetDenialCount 会再次加锁）
+    const auto denial_it = denial_counts_.find(tool_name);
+    if (denial_it != denial_counts_.end() &&
+        denial_it->second >= kFallbackThreshold) {
+        LOG_INFO("Fallback to ALLOW for tool={} after {} denials", tool_name,
+                 denial_it->second);
         return PermissionResult::Allow();
     }
 

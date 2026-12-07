@@ -51,12 +51,16 @@ if(WIN32)
         ${CMAKE_CURRENT_LIST_DIR}/base/platform/platform.cc
         ${CMAKE_CURRENT_LIST_DIR}/base/platform/input_handler_win32.cc
         ${CMAKE_CURRENT_LIST_DIR}/base/platform/pipe_handler_win32.cc
+        ${CMAKE_CURRENT_LIST_DIR}/base/platform/desktop_capture_win32.cc
+        ${CMAKE_CURRENT_LIST_DIR}/base/platform/desktop_uia_win32.cc
     )
 else()
     set(PLATFORM_SOURCES
         ${CMAKE_CURRENT_LIST_DIR}/base/platform/platform.cc
         ${CMAKE_CURRENT_LIST_DIR}/base/platform/input_handler_posix.cc
         ${CMAKE_CURRENT_LIST_DIR}/base/platform/pipe_handler_posix.cc
+        ${CMAKE_CURRENT_LIST_DIR}/base/platform/desktop_capture_stub.cc
+        ${CMAKE_CURRENT_LIST_DIR}/base/platform/desktop_uia_stub.cc
     )
 endif()
 list(APPEND CORE_SOURCES_ALL ${PLATFORM_SOURCES})
@@ -65,27 +69,36 @@ if(NOT PROSOPHOR_BUILD_LLAMA)
     list(FILTER CORE_SOURCES_ALL EXCLUDE REGEX "llamacpp_provider\\.cc$")
 endif()
 
-# websocket_client 依赖 libcurl >= 7.86 实验性 websocket API —— 本地终端形态裁剪
+# ---- WebSocket 相关门禁：结论由根 CMakeLists 自动探测（PROSOPHOR_CURL_HAS_WS /
+#      PROSOPHOR_BROWSER_TOOLS_AVAILABLE），这里只消费，不接受手工入参 ----
+# edge-tts：TUI/NUTRIBOT 终端/板级形态不带（语音链路只在 SDL/WEB）
 if(PROSOPHOR_NUTRIBOT OR PROSOPHOR_AICODING)
-    list(FILTER CORE_SOURCES_ALL EXCLUDE REGEX "websocket_client\\.cc$")
-    # edge-tts 依赖 WebSocketClient：与 websocket_client.cc 同进同出
     list(FILTER CORE_SOURCES_ALL EXCLUDE REGEX "edge_tts_provider\\.cc$")
     add_compile_definitions(PROSOPHOR_NO_EDGE_TTS)
+endif()
+
+if(NOT PROSOPHOR_CURL_HAS_WS)
+    list(FILTER CORE_SOURCES_ALL EXCLUDE REGEX "edge_tts_provider\\.cc$")
+    add_compile_definitions(PROSOPHOR_NO_EDGE_TTS)
+endif()
+
+# websocket_client 依赖 curl_ws_*：nutribot 板级形态与低版本 libcurl 剔除。
+# 内建浏览器工具（CDP over WebSocket）与 curl 能力同进同出；browser_js/browser_detect
+# 是纯函数，保留以支持单元测试。
+if(PROSOPHOR_NUTRIBOT OR NOT PROSOPHOR_CURL_HAS_WS)
+    list(FILTER CORE_SOURCES_ALL EXCLUDE REGEX "websocket_client\\.cc$")
+    # IM Bot 依赖 wss：无 ws 形态只编译 stub（services/im_bot.cc 内门控）
+    add_compile_definitions(PROSOPHOR_NO_WS_CLIENT)
+endif()
+
+if(NOT PROSOPHOR_BROWSER_TOOLS_AVAILABLE)
+    list(FILTER CORE_SOURCES_ALL EXCLUDE REGEX "tools/browser_tools/(browser_session|browser_tools)\\.cc$")
+    add_compile_definitions(PROSOPHOR_NO_BROWSER_TOOLS)
 endif()
 
 # ALSA 是 nutribot 常驻回路的音频后端；其他形态由 media_engine 负责音频 I/O
 if(NOT PROSOPHOR_NUTRIBOT)
     list(FILTER CORE_SOURCES_ALL EXCLUDE REGEX "voice_interaction/audio/alsa_audio_io\\.cc$")
-endif()
-
-# edge-tts provider 依赖 libcurl >= 7.86 实验性 websocket API（curl_ws_*）。
-# 按平台能力探测：libcurl 达标（Windows/新版系统）则保留，低版本剔除并禁注册
-if(DEFINED CURL_VERSION_STRING AND NOT CURL_VERSION_STRING VERSION_LESS "7.86")
-    message(STATUS "libcurl ${CURL_VERSION_STRING}: edge-tts provider 可用")
-else()
-    message(STATUS "libcurl ${CURL_VERSION_STRING}: 无 websocket 实验 API -> edge-tts 剔除")
-    list(FILTER CORE_SOURCES_ALL EXCLUDE REGEX "edge_tts_provider\\.cc$")
-    add_compile_definitions(PROSOPHOR_NO_EDGE_TTS)
 endif()
 
 # aidgen LLM provider 源在 core GLOB 内；仅 nutribot 形态使用。
@@ -132,7 +145,9 @@ target_link_libraries(prosophor_core
 )
 
 if(WIN32)
-    target_link_libraries(prosophor_core PUBLIC ws2_32 bcrypt iphlpapi)
+    # gdiplus/ole32: 桌面截图 PNG 编码；dwmapi/shcore: DWM 可见边框与每显示器 DPI
+    target_link_libraries(prosophor_core PUBLIC ws2_32 bcrypt iphlpapi gdiplus ole32
+                                                     oleaut32 dwmapi shcore uuid)
 endif()
 
 if(PROSOPHOR_BUILD_SHERPA_VOICE)

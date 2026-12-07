@@ -41,6 +41,9 @@ struct HttpRequest {
     long low_speed_limit = 0;     // bytes/sec, 0 = disabled
     long low_speed_time = 0;      // seconds
     std::string user_agent;
+    // 代理例外(CURLOPT_NOPROXY)。非空时强制生效,防止本地 CDP 等
+    // loopback 流量被系统代理劫持。
+    std::string no_proxy;
 
     // Streaming callback: called for each chunk of data received
     // If nullptr, the request is treated as blocking and body is collected

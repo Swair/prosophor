@@ -24,6 +24,9 @@ public:
     bool IsOpen() const override { return sample_rate_ > 0; }
     int sample_rate() const override { return sample_rate_; }
     int channels() const override { return channels_; }
+    /// Write 只是入队；用 SDL 流里未播完的样本数判定“还在播报”，
+    /// 供 VoiceInteraction::IsSpeaking() 在播报期丢麦克风帧。
+    size_t QueuedSamples() const override;
 
 private:
     int sample_rate_ = 0;

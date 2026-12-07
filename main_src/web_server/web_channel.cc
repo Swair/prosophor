@@ -275,6 +275,7 @@ void WebChannel::InboundSend(const std::string& conn_id, const ClientSend& send)
     msg.sender_name = display_name;
     msg.text = send.text;
     msg.message_id = send.client_msg_id;
+    msg.image_ids = send.image_ids;
     DispatchInbound(std::move(msg));
 }
 

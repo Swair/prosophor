@@ -13,6 +13,7 @@
 #include "colors.h"
 #include "window.h"
 #include <functional>
+#include <mutex>
 
 namespace media_engine {
 
@@ -79,6 +80,12 @@ struct MouseEvent {
 
 typedef std::function<void(const MouseEvent&)> MouseHandler;
 
+/// 拖入文件（SDL_EVENT_DROP_FILE）；回调在 UI 线程执行。
+using DropFileHandler = std::function<void(Window*, const std::string&)>;
+
+/// 文件对话框结果回调（路径为空 = 用户取消）。
+using FileDialogCallback = std::function<void(std::vector<std::string>)>;
+
 
 // ============================================================================
 // MediaCore - 媒体核心类（单例模式）
@@ -114,6 +121,15 @@ class MediaCore {
         void RegRenderHandler(Window* window, RenderHandler handler);
         void RegUpdateHandler(UpdateHandler handler);
         void RegMouseHandler(Window* window, MouseHandler handler);         // per-window
+        /// 注册拖入文件处理器（仅该窗口的 SDL_EVENT_DROP_FILE）。
+        void RegDropFileHandler(Window* window, DropFileHandler handler);
+
+        /// 打开图片文件选择框；回调在 UI 线程、Update 阶段执行。
+        void ShowOpenImageDialog(const std::vector<std::string>& extensions,
+                                 FileDialogCallback callback);
+
+        /// 读取剪贴板图片并保存为 PNG（Windows；失败返回 false）。
+        bool ReadClipboardImageToPng(const std::string& out_path);
 
         // 清理所有窗口
         void Shutdown();
@@ -176,6 +192,14 @@ class MediaCore {
         // Per-window render handlers — keyed by Window*, primary window = primary_window_
         std::unordered_map<Window*, std::vector<RenderHandler>> window_handlers_;
         std::unordered_map<Window*, std::vector<MouseHandler>> mouse_window_handlers_;
+        std::unordered_map<Window*, std::vector<DropFileHandler>> drop_file_handlers_;
+
+        struct PendingDialogResult {
+            FileDialogCallback callback;
+            std::vector<std::string> files;
+        };
+        std::mutex dialog_mutex_;
+        std::vector<PendingDialogResult> pending_dialog_results_;
 
         Window* primary_window_ = nullptr;
         std::vector<std::unique_ptr<Window>> all_windows_;

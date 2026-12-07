@@ -7,6 +7,7 @@
 #include "common/log_wrapper.h"
 #include "prosophor_core/public/config.h"
 #include "prosophor_core/public/core_types.h"
+#include "web_server/upload_store.h"
 #include "web_server/web_channel.h"
 
 namespace prosophor {
@@ -70,9 +71,28 @@ void WebGateway::OnInboundMessage(ImMessage msg) {
         return;  // error already replied to the chat
     }
 
-    LOG_INFO("WebGateway [{}]: chat={} session={} sender={} text='{}'", msg.channel,
-             msg.chat_id, ctx->session_id, msg.sender_id, msg.text);
-    AgentEngine::GetInstance().SendUserMessage(ctx->session_id, msg.text,
+    LOG_INFO("WebGateway [{}]: chat={} session={} sender={} text='{}' images={}",
+             msg.channel, msg.chat_id, ctx->session_id, msg.sender_id, msg.text,
+             msg.image_ids.size());
+
+    // 上传 id → 本用户的上传目录；单条最多 4 张。无效 id 直接丢弃。
+    std::vector<std::string> image_paths;
+    auto& uploads = UploadStore::GetInstance();
+    for (const auto& id : msg.image_ids) {
+        if (image_paths.size() >= UploadStore::kMaxPerMessage) break;
+        if (auto path = uploads.ResolveForUser(msg.sender_id, id)) {
+            image_paths.push_back(std::move(*path));
+        } else {
+            LOG_WARN("WebGateway: unknown upload id '{}' for user {}", id,
+                     msg.sender_id);
+        }
+    }
+
+    std::string text = msg.text;
+    if (text.empty() && image_paths.empty()) {
+        text = "[图片附件未找到或已过期，请重新上传]";
+    }
+    AgentEngine::GetInstance().SendUserMessage(ctx->session_id, text, image_paths,
                                                msg.sender_id, msg.sender_name);
 }
 

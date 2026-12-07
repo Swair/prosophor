@@ -5,6 +5,7 @@
 
 #include <vector>
 
+#include "common/log_wrapper.h"
 #include "media/audio/voice_channel.h"
 #include "voice_interaction/audio/resampler.h"
 
@@ -33,6 +34,10 @@ bool MediaEngineAudioOutput::Write(const int16_t* data, size_t samples) {
     }
     media_engine::VoiceChannel::GetInstance().PlayAudio(pcm);
     return true;
+}
+
+size_t MediaEngineAudioOutput::QueuedSamples() const {
+    return media_engine::VoiceChannel::GetInstance().QueuedPlaybackSamples();
 }
 
 }  // namespace prosophor::voice

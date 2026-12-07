@@ -120,7 +120,6 @@ private:
     CommandResult CmdTasks(const CommandContext&, const std::vector<std::string>& args);
     CommandResult CmdConfig(const CommandContext&, const std::vector<std::string>& args);
     CommandResult CmdClear(const CommandContext&, const std::vector<std::string>& args);
-    CommandResult CmdMcp(const CommandContext&, const std::vector<std::string>& args);
     CommandResult CmdResume(const CommandContext&, const std::vector<std::string>& args);
     CommandResult CmdSessions(const CommandContext&, const std::vector<std::string>& args);
     CommandResult CmdCompact(const CommandContext&, const std::vector<std::string>& args);
@@ -137,6 +136,7 @@ private:
     CommandResult CmdRole(const CommandContext&, const std::vector<std::string>& args);
     CommandResult CmdRoles(const CommandContext&, const std::vector<std::string>& args);
     CommandResult CmdModel(const CommandContext&, const std::vector<std::string>& args);
+    CommandResult CmdAutomation(const CommandContext&, const std::vector<std::string>& args);
     CommandResult CmdPermissions(const CommandContext&, const std::vector<std::string>& args);
     CommandResult CmdHistory(const CommandContext&, const std::vector<std::string>& args);
     CommandResult CmdBye(const CommandContext&, const std::vector<std::string>& args);

@@ -11,7 +11,8 @@
 // 设计要点：
 //   - 纯逻辑 + 线程骨架，不碰音频设备与 SDK：ASR/TTS 以 std::function 注入，
 //     VAD 以 IVad 注入（nutribot=EnergyVad，SDL=WebRTC VAD 适配器），单测注 Fake
-//   - 三道闸防误触：最短句长、峰值自检（数字静音坑）、单飞（上一句还在 ASR 中就丢弃）
+//   - 四道闸防误触：最短句长、峰值自检（数字静音坑）、最少有声帧
+//     （短噪声幻觉，如 SenseVoice 对 90ms 噪声输出 "Yeah."）、单飞
 //   - TTS 队列有界（默认 32）丢旧保新：宁可漏报，不播"5 分钟前的提醒"
 //   - SDL 需要边说边出 interim：emit_interim=true，interim 只进 PollAsrLatest，
 //     不进 PollAsrResult（final-only）
@@ -58,6 +59,7 @@ struct VoiceTuning {
     int pre_roll_frames = 5;          // 起始回捞帧数（150ms，防首字被切）
     int min_utterance_frames = 10;    // 最短句（约 300ms；0 = 关闭该闸）
     int min_peak = 16;                // 峰值闸：低于此值视为数字静音（0 = 关闭）
+    int min_voiced_frames = 0;        // 有效语音最少有声帧数（0 = 关闭；SDL 形态按需开启）
     size_t max_pending_speech = 32;   // TTS 待播队列上限（1 = 只保留最新）
     size_t max_pending_texts = 4;     // final 文本队列上限（防主循环卡住堆积）
     size_t max_pending_asr_jobs = 8;  // ASR 队列上限（满时拒绝新句，保留旧句）
@@ -129,6 +131,7 @@ public:
         int utterances = 0;        // 提交给 ASR 的句数
         int dropped_short = 0;     // 短于 min_utterance_frames
         int dropped_lowpeak = 0;   // 峰值低于 min_peak（数字静音）
+        int dropped_low_voiced = 0;  // 有声帧少于此门槛（短噪声幻觉）
         int dropped_busy = 0;      // 上一句还在 ASR 中
         int asr_queue_dropped = 0; // ASR 队列满，拒绝新句
         int asr_empty = 0;         // ASR 返回空串
@@ -176,6 +179,7 @@ private:
     std::atomic<bool> in_speech_{false};
     int start_confirm_ = 0;
     int silence_frames_ = 0;
+    int voiced_frames_ = 0;   // 当前句累计有声帧（起判 3 帧 + 说话段）
     int interim_flush_counter_ = 0;
     uint64_t current_seq_ = 0;
     uint64_t next_seq_ = 0;

@@ -43,7 +43,44 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+export interface UploadedImage {
+  id: string;
+  /// 本地预览 URL(上传前由 ChatInput 生成;历史消息为空,需 fetchUploadBlob)
+  url?: string;
+}
+
+/// 上传图片(multipart);不能复用 JSON request 助手(content-type 固定)。
+async function uploadImage(file: File): Promise<UploadedImage> {
+  const token = useAuthStore.getState().token;
+  const form = new FormData();
+  form.append('file', file, file.name || 'image.png');
+  const res = await fetch('/api/uploads', {
+    method: 'POST',
+    headers: token ? { authorization: `Bearer ${token}` } : undefined,
+    body: form,
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = body?.error;
+    throw new ApiException(res.status, err?.code ?? 'upload_failed', err?.message ?? '上传失败');
+  }
+  return { id: body.id as string };
+}
+
+/// 鉴权读取上传图片(历史缩略图用);返回 object URL。
+async function fetchUploadBlob(id: string): Promise<string> {
+  const token = useAuthStore.getState().token;
+  const res = await fetch(`/api/uploads/${encodeURIComponent(id)}`, {
+    headers: token ? { authorization: `Bearer ${token}` } : undefined,
+  });
+  if (!res.ok) throw new ApiException(res.status, 'upload_fetch_failed', '图片加载失败');
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
 export const rest = {
+  uploadImage,
+  fetchUploadBlob,
   // GET 免注册:部分浏览器/网络对局域网 IP 的 fetch POST 不发,GET 全通
   deviceAuth: (deviceId: string) =>
     request<{ token: string; user_id: string; username: string; display_name: string }>(
@@ -63,7 +100,13 @@ export const rest = {
   messages: (sessionId: string, limit = 50) =>
     request<{
       session_id: string;
-      messages: Array<{ role: string; content: string; sender?: string; ts?: string }>;
+      messages: Array<{
+        role: string;
+        content: string;
+        sender?: string;
+        ts?: string;
+        images?: string[];
+      }>;
     }>(`/sessions/${sessionId}/messages?limit=${limit}`),
   groups: () =>
     request<{

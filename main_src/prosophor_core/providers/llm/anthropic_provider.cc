@@ -18,6 +18,7 @@
 #include "platform/platform.h"
 
 #include "network/curl_client.h"
+#include "providers/llm/image_utils.h"
 #include "providers/llm/llm_provider.h"
 #include "core/messages_schema.h"
 #include "providers/llm/detail/anthropic_stream_handler.h"
@@ -45,24 +46,6 @@ static void SerializeThinking(nlohmann::json& payload_json,
         payload_json["thinking"] = nlohmann::json::object();
         payload_json["thinking"]["type"] = "disabled";
     }
-}
-
-static bool ReadImageBase64(const std::string& path, std::string& out) {
-    std::vector<uint8_t> bytes;
-    if (!prosophor::LoadBinaryFile(path, bytes) || bytes.empty()) return false;
-    out = prosophor::Base64Encode(bytes);
-    return true;
-}
-
-static std::string ImageMediaType(const std::string& path) {
-    const size_t dot = path.rfind('.');
-    std::string ext = dot == std::string::npos ? "" : path.substr(dot + 1);
-    std::transform(ext.begin(), ext.end(), ext.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (ext == "png") return "image/png";
-    if (ext == "webp") return "image/webp";
-    if (ext == "gif") return "image/gif";
-    return "image/jpeg";
 }
 
 static size_t CountImageBlocks(const std::vector<MessageSchema>& messages) {

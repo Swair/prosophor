@@ -3,7 +3,13 @@
 // ── 客户端 → 服务端 ──
 export type ClientFrame =
   | { type: 'hello'; token?: string; client?: string }
-  | { type: 'send'; chat_id: string; text: string; client_msg_id: string }
+  | {
+      type: 'send';
+      chat_id: string;
+      text: string;
+      client_msg_id: string;
+      image_ids?: string[];
+    }
   | { type: 'stop'; chat_id: string }
   | { type: 'ping'; t?: string }
   | { type: 'get_online'; chat_id: string };

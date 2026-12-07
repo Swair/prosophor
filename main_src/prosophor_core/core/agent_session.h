@@ -125,6 +125,8 @@ public:
     /// 由调用方在 Loop 之前调用;AddUserMessage 读取后自动清空 —— 用户随时给图,
     /// 图只属于它跟的那一条消息, 不会泄漏到后续轮次
     void SetNextImages(std::vector<std::string> image_paths);
+    /// 是否有随附图片待消费（支持纯图片消息：空文本不提前返回）。
+    bool HasPendingImages() const;
     /// 清除历史消息里的 image 块，只保留文本（NutriBot 每轮视觉输入后调用）：
     /// 图片只服务当前轮；长期保留会让每轮 prefill 重编码整段视觉历史。
     void ClearHistoryImages();

@@ -13,7 +13,6 @@
 
 #include "config/config.h"
 #include "managers/permission_manager.h"
-#include "mcp/mcp_client.h"
 #include "tools/command_tools/background_run_tool.h"
 
 namespace prosophor {
@@ -69,19 +68,18 @@ class ToolRegistry {
     /// Check if tool is available
     bool HasTool(const std::string& tool_name) const;
 
+    // ── 工具结果图片通道（截图类工具 → 模型视觉输入）──────────────────
+    /// 工具执行器在本次调用中调用：把图片挂到当前线程的工具结果。
+    /// AgentCore 在工具批次结束后取走，并仅对声明了图像输入的模型注入 image 块。
+    static void AttachImageToToolResult(const std::string& path);
+    /// 取走并清空当前线程挂载的图片（AgentCore 使用）。
+    static std::vector<std::string> TakePendingToolImages();
+
     /// Set workspace root path
     void SetWorkspace(const std::string& path);
 
     /// Get permission manager reference
     void SetPermissionConfirmCallback(PermissionManager::ConfirmCallback cb);
-
-    /// MCP tool dynamic registration
-    void RegisterMcpTools();
-    std::vector<std::string> GetRegisteredMcpServers() const;
-    bool UnregisterMcpServer(const std::string& server_name);
-
-private:
-    std::string GetMcpToolName(const McpTool& tool) const;
 
  private:
     // ========== File Tools (tools/file_tools/) ==========
@@ -107,12 +105,6 @@ private:
     // ========== Token Tools ==========
     std::string TokenCountTool(const nlohmann::json& params);
     std::string TokenUsageTool(const nlohmann::json& params);
-
-    // ========== MCP Tools ==========
-    std::string McpListToolsTool(const nlohmann::json& params);
-    std::string McpCallToolTool(const nlohmann::json& params);
-    std::string McpListResourcesTool(const nlohmann::json& params);
-    std::string McpReadResourceTool(const nlohmann::json& params);
 
     // ========== File Manager Tools ==========
     std::string FileAnalyzeTool(const nlohmann::json& params);

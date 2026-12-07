@@ -93,6 +93,7 @@ void VoicePipeline::ResetVadState() {
     in_speech_ = false;
     start_confirm_ = 0;
     silence_frames_ = 0;
+    voiced_frames_ = 0;
     interim_flush_counter_ = 0;
     utterance_.clear();
     pre_roll_.clear();
@@ -151,6 +152,7 @@ void VoicePipeline::FeedFrame(const int16_t* pcm, size_t samples) {
         if (start_confirm_ >= tuning_.start_confirm_frames) {
             in_speech_ = true;
             silence_frames_ = 0;
+            voiced_frames_ = start_confirm_;
             interim_flush_counter_ = 0;
             current_seq_ = ++next_seq_;
             utterance_.clear();
@@ -166,6 +168,7 @@ void VoicePipeline::FeedFrame(const int16_t* pcm, size_t samples) {
     // 说话中：累积并判定收句（静音够长或到达单句上限）
     utterance_.insert(utterance_.end(), pcm, pcm + frame);
     silence_frames_ = voiced ? 0 : silence_frames_ + 1;
+    if (voiced) ++voiced_frames_;
     MaybeFlushInterim(voiced);
 
     const bool too_long = tuning_.max_utterance_frames > 0 &&
@@ -174,10 +177,11 @@ void VoicePipeline::FeedFrame(const int16_t* pcm, size_t samples) {
         return;
     }
 
+    const int voiced_frames = voiced_frames_;
     std::vector<int16_t> formed = std::move(utterance_);
     ResetVadState();
 
-    // 三道闸：最短句长 / 峰值自检（数字静音坑）/ 单飞（上一句在飞则丢弃）
+    // 四道闸：最短句长 / 峰值自检（数字静音坑）/ 最少有声帧（短噪声幻觉）/ 单飞
     const int frames = static_cast<int>(formed.size() / frame);
     if (tuning_.min_utterance_frames > 0 && frames < tuning_.min_utterance_frames) {
         BumpCounter(&Stats::dropped_short);
@@ -186,6 +190,10 @@ void VoicePipeline::FeedFrame(const int16_t* pcm, size_t samples) {
     if (tuning_.min_peak > 0 &&
         FramePeak(formed.data(), formed.size()) < tuning_.min_peak) {
         BumpCounter(&Stats::dropped_lowpeak);
+        return;
+    }
+    if (tuning_.min_voiced_frames > 0 && voiced_frames < tuning_.min_voiced_frames) {
+        BumpCounter(&Stats::dropped_low_voiced);
         return;
     }
 

@@ -312,14 +312,18 @@ Subprocess Platform::LaunchProcess(const std::vector<std::string>& args) {
     char module_path[MAX_PATH] = {};
     if (GetModuleFileNameA(nullptr, module_path, sizeof(module_path))) {
         auto p = std::filesystem::path(module_path).parent_path();
-        while (p.has_parent_path()) {
+        // 逐级向上查找 mingw64/bin。不能用 has_parent_path() 作循环条件：
+        // 到达盘符根（如 "E:\\"）时 parent_path() 返回自身，会陷入死循环。
+        while (!p.empty()) {
             auto candidate = p / "mingw64" / "bin";
             if (std::filesystem::exists(candidate)) {
                 SetEnvironmentVariableA("PATH", (candidate.string() + ";" + saved_path).c_str());
                 found_mingw = true;
                 break;
             }
-            p = p.parent_path();
+            auto parent = p.parent_path();
+            if (parent == p) break;  // 已到根目录
+            p = std::move(parent);
         }
     }
     if (!found_mingw) {

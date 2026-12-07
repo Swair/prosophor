@@ -15,6 +15,7 @@ Sidebar::Sidebar() {
     group_expanded_[SidebarGroup::Monitor] = true;
     group_expanded_[SidebarGroup::Agents] = true;
     group_expanded_[SidebarGroup::Store] = true;
+    group_expanded_[SidebarGroup::Im] = true;
     group_expanded_[SidebarGroup::Settings] = true;
 }
 
@@ -147,6 +148,12 @@ int Sidebar::GetWidth() const {
         nav_item(NavItem::Status, "\xf0\x9f\x93\x8a", L18n.Get("nav_status").c_str());
         nav_item(NavItem::Sessions, "\xf0\x9f\x93\x8b", L18n.Get("nav_sessions").c_str());
 
+        // ═══ IM 通信 ═══
+        collapse_group(SidebarGroup::Im, L18n.Get("sidebar_group_im").c_str());
+        if (IsGroupExpanded(SidebarGroup::Im)) {
+            nav_item(NavItem::ImBots, "\xf0\x9f\x92\xac", L18n.Get("nav_im_bots").c_str(), indent_s);
+        }
+
         // ═══ 智能体 ═══
         collapse_group(SidebarGroup::Agents, L18n.Get("sidebar_group_agents").c_str());
         if (IsGroupExpanded(SidebarGroup::Agents)) {
@@ -160,7 +167,6 @@ int Sidebar::GetWidth() const {
             nav_item(NavItem::Roles,      "\xf0\x9f\x91\xa4", L18n.Get("nav_roles").c_str(), indent_s);
             nav_item(NavItem::Memory,     "\xf0\x9f\xa7\xa0", L18n.Get("nav_memory").c_str(), indent_s);
             nav_item(NavItem::Skills,     "\xf0\x9f\x9b\xa0", L18n.Get("nav_skills").c_str(), indent_s);
-            nav_item(NavItem::Mcp,        "\xf0\x9f\x94\x8c", L18n.Get("nav_mcp").c_str(), indent_s);
         }
 
         // ═══ 监控 ═══

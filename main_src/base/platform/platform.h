@@ -28,7 +28,7 @@ struct PipePair {
     int write_fd = -1;
 };
 
-/// Process handles for spawned LSP/MCP servers.
+/// Process handles for spawned LSP servers.
 struct ForkedProcess {
     int pid = -1;
     int stdin_fd = -1;
@@ -148,7 +148,7 @@ public:
     /// Return platform null device path ("/dev/null" on POSIX, "NUL" on Windows)
     static const char* NullDevice();
 
-    // -- Pipe operations (abstract POSIX APIs for LSP/MCP) ------------
+    // -- Pipe operations (abstract POSIX APIs for LSP) ------------
     static PipePair CreatePipe();
 
     static bool ClosePipe(int fd);

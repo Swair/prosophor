@@ -31,6 +31,9 @@ public:
 
     /// Directly push PCM data to the audio output streamer.
     void PlayAudio(const std::vector<int16_t>& pcm);
+    /// 尚未播完的播放样本数（16k 单声道 int16）。播报期闭麦判定用：
+    /// PlayAudio 只是入队，调用方据此判断扬声器是否真的还在响。
+    size_t QueuedPlaybackSamples() const;
     /// Initialize capture independently. Safe to call multiple times.
     void InitCapture(CaptureHandler on_capture);
     /// Enable/disable microphone capture on a running channel.
@@ -51,6 +54,7 @@ private:
     std::thread thread_;
     std::atomic<bool> running_{false};
     std::mutex start_mtx_;
+    mutable std::mutex streamer_mtx_;   // PlayAudio（TTS 线程）与查询线程共享
 };
 
 }  // namespace media_engine

@@ -12,13 +12,15 @@
 #include <algorithm>
 
 #include "common/log_wrapper.h"
+#include "common/string_utils.h"
 #include "common/time_wrapper.h"
 #include "network/curl_client.h"
 #include "platform/platform.h"
 #include "managers/token_tracker.h"
 #include "managers/permission_manager.h"
-#include "mcp/mcp_client.h"
+#include "tools/browser_tools/browser_tools.h"
 #include "tools/command_tools/background_run_tool.h"
+#include "tools/desktop_tools/desktop_tools.h"
 
 namespace prosophor {
 
@@ -43,9 +45,24 @@ static std::pair<std::string, int> ExecuteCommand(const std::string& command,
     return {r.output, r.exit_code};
 }
 
+namespace {
+// 工具执行线程内暂存的待注入图片（截图类工具 → AgentCore 注入模型消息）
+thread_local std::vector<std::string> g_pending_tool_images;
+}  // namespace
+
 ToolRegistry& ToolRegistry::GetInstance() {
     static ToolRegistry instance;
     return instance;
+}
+
+void ToolRegistry::AttachImageToToolResult(const std::string& path) {
+    if (!path.empty()) g_pending_tool_images.push_back(path);
+}
+
+std::vector<std::string> ToolRegistry::TakePendingToolImages() {
+    std::vector<std::string> images;
+    images.swap(g_pending_tool_images);
+    return images;
 }
 
 ToolRegistry::ToolRegistry()
@@ -258,8 +275,19 @@ void ToolRegistry::RegisterBuiltinTools() {
                      [this](const nlohmann::json& p) { return TokenUsageTool(p); });
     }
 
-    // Register MCP tools dynamically
-    // RegisterMcpTools();
+    // 内建浏览器自动化（CDP 直连 Chrome/Edge）：可配置关闭；
+    // NutriBot/低版本 libcurl 形态不编译（PROSOPHOR_NO_BROWSER_TOOLS）。
+#ifndef PROSOPHOR_NO_BROWSER_TOOLS
+    if (ProsophorConfig::GetInstance().browser.enabled) {
+        RegisterBrowserTools(*this);
+    }
+#endif
+
+    // 桌面自动化（屏幕截图 + 鼠标键盘）：仅 Windows 生效（IsSupported 判定）；
+    // 是否调用由 agent 决定，不做后台监控。
+    if (ProsophorConfig::GetInstance().desktop.enabled) {
+        RegisterDesktopTools(*this);
+    }
 
     // 机器人控制工具由 NutriBot 形态通过 AgentEngine::RegisterTool 注册，
     // core 不再内置设备动作。
@@ -389,24 +417,36 @@ std::string ToolRegistry::ReadFileTool(const nlohmann::json& params) {
     constexpr size_t kHeadLines = 150;
     constexpr size_t kTailLines = 50;
 
+    std::string content_text;
     if (lines.size() <= kMaxLines) {
         std::ostringstream content;
         for (const auto& l : lines) {
             content << l << "\n";
         }
-        return content.str();
+        content_text = content.str();
+    } else {
+        // Truncate: head + tail
+        std::ostringstream content;
+        for (size_t i = 0; i < kHeadLines; ++i) {
+            content << lines[i] << "\n";
+        }
+        content << "\n... (truncated " << (lines.size() - kHeadLines - kTailLines)
+                << " lines) ...\n\n";
+        for (size_t i = lines.size() - kTailLines; i < lines.size(); ++i) {
+            content << lines[i] << "\n";
+        }
+        content_text = content.str();
     }
 
-    // Truncate: head + tail
-    std::ostringstream content;
-    for (size_t i = 0; i < kHeadLines; ++i) {
-        content << lines[i] << "\n";
+    // 二进制/非 UTF-8（图片、压缩包等）不能作为文本工具结果进入 JSON：
+    // 非法字节会让 nlohmann dump 抛 type_error.316，整轮对话失败。
+    if (!IsUtf8(content_text) ||
+        content_text.find('\0') != std::string::npos) {
+        throw std::runtime_error(
+            "文件不是 UTF-8 文本（可能是二进制/图片），read_file 不支持。"
+            "查看图片请用 desktop_screenshot / 图片工具。");
     }
-    content << "\n... (truncated " << (lines.size() - kHeadLines - kTailLines) << " lines) ...\n\n";
-    for (size_t i = lines.size() - kTailLines; i < lines.size(); ++i) {
-        content << lines[i] << "\n";
-    }
-    return content.str();
+    return content_text;
 }
 
 std::string ToolRegistry::WriteFileTool(const nlohmann::json& params) {
@@ -1029,176 +1069,6 @@ std::string ToolRegistry::TokenUsageTool(const nlohmann::json& params) {
     }
 
     return result.str();
-}
-
-std::string ToolRegistry::McpListToolsTool(const nlohmann::json& params) {
-    std::string server = params.value("server", std::string(""));
-
-    auto& mcp_client = McpClient::GetInstance();
-    std::ostringstream result;
-
-    std::vector<McpTool> tools;
-    if (server.empty()) {
-        tools = mcp_client.GetAvailableTools();
-    } else {
-        tools = mcp_client.GetServerTools(server);
-    }
-
-    if (tools.empty()) {
-        return "No MCP tools available";
-    }
-
-    result << "=== Available MCP Tools ===\n\n";
-    for (const auto& tool : tools) {
-        result << "  " << tool.name << " (server: " << tool.server_name << ")\n";
-        if (!tool.description.empty()) {
-            result << "    " << tool.description << "\n";
-        }
-        if (!tool.input_schema.is_null()) {
-            result << "    Input schema: " << tool.input_schema.dump(2) << "\n";
-        }
-        result << "\n";
-    }
-
-    result << "[" << tools.size() << " tool(s) available]";
-    return result.str();
-}
-
-std::string ToolRegistry::McpCallToolTool(const nlohmann::json& params) {
-    std::string tool_name = params.value("tool_name", "");
-    nlohmann::json arguments = params.value("arguments", nlohmann::json::object());
-
-    if (tool_name.empty()) {
-        throw std::runtime_error("tool_name is required");
-    }
-
-    auto& mcp_client = McpClient::GetInstance();
-    return mcp_client.CallTool(tool_name, arguments);
-}
-
-std::string ToolRegistry::GetMcpToolName(const McpTool& tool) const {
-    return "mcp__" + tool.server_name + "__" + tool.name;
-}
-
-void ToolRegistry::RegisterMcpTools() {
-    auto& mcp_client = McpClient::GetInstance();
-
-    // Load configured servers and connect
-    mcp_client.LoadServersFromFile();
-
-    auto tools = mcp_client.GetAvailableTools();
-
-    int registered_count = 0;
-    for (const auto& mcp_tool : tools) {
-        std::string registered_name = GetMcpToolName(mcp_tool);
-
-        // Check if tool with same name already exists
-        bool exists = false;
-        for (const auto& schema : tool_schemas_) {
-            if (schema.name == registered_name) {
-                exists = true;
-                break;
-            }
-        }
-
-        if (exists) {
-            continue;
-        }
-
-        // Register the MCP tool - capture tool details by value for later use
-        std::string tool_name = mcp_tool.name;
-        RegisterTool(
-            registered_name,
-            mcp_tool.description.empty() ? "MCP tool: " + mcp_tool.name : mcp_tool.description,
-            mcp_tool.input_schema.is_null() ? nlohmann::json::object() : mcp_tool.input_schema,
-            [tool_name](const nlohmann::json& p) {
-                return McpClient::GetInstance().CallTool(tool_name, p);
-            }
-        );
-
-        registered_count++;
-        LOG_INFO("Registered MCP tool: {} -> {}", registered_name, mcp_tool.name);
-    }
-
-    LOG_INFO("Registered {} MCP tools", registered_count);
-}
-
-std::vector<std::string> ToolRegistry::GetRegisteredMcpServers() const {
-    std::vector<std::string> servers;
-    for (const auto& schema : tool_schemas_) {
-        if (schema.name.find("mcp__") == 0) {
-            // Extract server name: mcp__<server>__<tool>
-            size_t first_sep = schema.name.find("__", 5);
-            if (first_sep != std::string::npos) {
-                std::string server = schema.name.substr(5, first_sep - 5);
-                if (std::find(servers.begin(), servers.end(), server) == servers.end()) {
-                    servers.push_back(server);
-                }
-            }
-        }
-    }
-    return servers;
-}
-
-bool ToolRegistry::UnregisterMcpServer(const std::string& server_name) {
-    std::string prefix = "mcp__" + server_name + "__";
-    std::vector<std::string> tools_to_remove;
-
-    for (const auto& schema : tool_schemas_) {
-        if (schema.name.find(prefix) == 0) {
-            tools_to_remove.push_back(schema.name);
-        }
-    }
-
-    for (const auto& tool_name : tools_to_remove) {
-        tools_.erase(tool_name);
-    }
-
-    // Remove from schemas
-    tool_schemas_.erase(
-        std::remove_if(tool_schemas_.begin(), tool_schemas_.end(),
-            [&prefix](const ToolsSchema& schema) {
-                return schema.name.find(prefix) == 0;
-            }),
-        tool_schemas_.end()
-    );
-
-    LOG_INFO("Unregistered {} MCP tools from server: {}", tools_to_remove.size(), server_name);
-    return !tools_to_remove.empty();
-}
-
-std::string ToolRegistry::McpListResourcesTool(const nlohmann::json& /* params */) {
-    auto& mcp_client = McpClient::GetInstance();
-    auto resources = mcp_client.GetAvailableResources();
-
-    std::ostringstream result;
-    if (resources.empty()) {
-        return "No MCP resources available";
-    }
-
-    result << "=== Available MCP Resources ===\n\n";
-    for (const auto& res : resources) {
-        result << "  " << res.name << "\n";
-        result << "    URI: " << res.uri << "\n";
-        if (!res.description.empty()) {
-            result << "    " << res.description << "\n";
-        }
-        result << "    MIME type: " << res.mime_type << "\n\n";
-    }
-
-    result << "[" << resources.size() << " resource(s) available]";
-    return result.str();
-}
-
-std::string ToolRegistry::McpReadResourceTool(const nlohmann::json& params) {
-    std::string uri = params.value("uri", "");
-
-    if (uri.empty()) {
-        throw std::runtime_error("uri is required");
-    }
-
-    auto& mcp_client = McpClient::GetInstance();
-    return mcp_client.ReadResource(uri);
 }
 
 // ==================== Git Tools ====================

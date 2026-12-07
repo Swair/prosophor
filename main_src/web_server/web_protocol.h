@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "prosophor_core/public/core_types.h"
 
@@ -18,7 +19,12 @@ namespace prosophor {
 
 // ── 客户端 → 服务端 ────────────────────────────────────────────────────────
 struct ClientHello { std::string token; std::string client; };
-struct ClientSend { std::string chat_id; std::string text; std::string client_msg_id; };
+struct ClientSend {
+    std::string chat_id;
+    std::string text;
+    std::string client_msg_id;
+    std::vector<std::string> image_ids;  // POST /api/uploads 返回的上传 id
+};
 struct ClientStop { std::string chat_id; };
 struct ClientPing { std::string t; };
 struct ClientGetOnline { std::string chat_id; };

@@ -24,9 +24,9 @@
 #include "config/effort_config.h"
 #include "services/cron_scheduler.h"
 #include "services/lsp_manager.h"
-#include "mcp/mcp_client.h"
 #include "common/constants.h"
 #include "common/file_utils.h"
+#include "common/string_utils.h"
 #include "agent_engine.h"
 #include "platform/platform.h"
 #include "updater/update_checker.h"
@@ -155,19 +155,6 @@ void CommandRegistry::Initialize() {
         cmd.aliases = {"cls"};
         cmd.handler = [this](const CommandContext& ctx, const std::vector<std::string>& args) {
             return CmdClear(ctx, args);
-        };
-        RegisterCommand(cmd);
-    }
-
-    // /mcp
-    {
-        Command cmd;
-        cmd.name = "mcp";
-        cmd.description = "Manage MCP servers";
-        cmd.usage = "/mcp [list|add|remove|status]";
-        cmd.aliases = {};
-        cmd.handler = [this](const CommandContext& ctx, const std::vector<std::string>& args) {
-            return CmdMcp(ctx, args);
         };
         RegisterCommand(cmd);
     }
@@ -413,6 +400,19 @@ void CommandRegistry::Initialize() {
                 }
             }
             return completions;
+        };
+        RegisterCommand(cmd);
+    }
+
+    // /automation - 浏览器/桌面自动化开关（细节全自动，默认开箱即用）
+    {
+        Command cmd;
+        cmd.name = "automation";
+        cmd.description = "Show/toggle browser and desktop automation (zero-config by default)";
+        cmd.usage = "/automation [browser on|off|show|hide] [desktop on|off]";
+        cmd.aliases = {"auto", "automation_status"};
+        cmd.handler = [this](const CommandContext& ctx, const std::vector<std::string>& args) {
+            return CmdAutomation(ctx, args);
         };
         RegisterCommand(cmd);
     }
@@ -1043,114 +1043,6 @@ CommandResult CommandRegistry::CmdClear(const CommandContext&, const std::vector
     return CommandResult::Ok("\033[2J\033[H");
 }
 
-CommandResult CommandRegistry::CmdMcp(const CommandContext&, const std::vector<std::string>& args) {
-    auto& mcp_client = prosophor::McpClient::GetInstance();
-    std::ostringstream oss;
-
-    if (args.empty() || args[0] == "list") {
-        // List MCP servers and tools
-        auto tools = mcp_client.GetAvailableTools();
-        auto resources = mcp_client.GetAvailableResources();
-        auto servers = mcp_client.GetConfiguredServers();
-
-        oss << "=== MCP Status ===\n\n";
-
-        if (tools.empty() && resources.empty() && servers.empty()) {
-            oss << "No MCP servers configured.\n";
-            oss << "\nUse /mcp add <name> to add a server.\n";
-        } else {
-            oss << "Configured Servers (" << servers.size() << "):\n";
-            for (const auto& server : servers) {
-                oss << "  - " << server.name << " (type: " << server.type << ")\n";
-            }
-            oss << "\n";
-
-            if (!tools.empty()) {
-                oss << "Tools (" << tools.size() << "):\n";
-                for (const auto& tool : tools) {
-                    oss << "  - " << tool.name << " (server: " << tool.server_name << ")\n";
-                }
-                oss << "\n";
-            }
-
-            if (!resources.empty()) {
-                oss << "Resources (" << resources.size() << "):\n";
-                for (const auto& res : resources) {
-                    oss << "  - " << res.name << " (" << res.mime_type << ")\n";
-                }
-            }
-        }
-
-        return CommandResult::Ok(oss.str());
-    }
-
-    if (args[0] == "status") {
-        // Show connection status
-        auto tools = mcp_client.GetAvailableTools();
-        auto resources = mcp_client.GetAvailableResources();
-        oss << "MCP Client Status:\n";
-        oss << "  Servers configured: " << tools.size() << "\n";
-        oss << "  Tools available: " << tools.size() << "\n";
-        oss << "  Resources available: " << resources.size() << "\n";
-        return CommandResult::Ok(oss.str());
-    }
-
-    if (args[0] == "add" && args.size() >= 2) {
-        // Add a new MCP server: /mcp add <name> [--command <cmd>] [--args <args...] [--type stdio]
-        std::string server_name = args[1];
-        std::string type = "stdio";
-        std::string command;
-        std::vector<std::string> cmd_args;
-
-        for (size_t i = 2; i < args.size(); i++) {
-            if (args[i] == "--type" && i + 1 < args.size()) {
-                type = args[++i];
-            } else if (args[i] == "--command" && i + 1 < args.size()) {
-                command = args[++i];
-            } else if (args[i] == "--args" && i + 1 < args.size()) {
-                cmd_args.push_back(args[++i]);
-            }
-        }
-
-        if (command.empty()) {
-            return CommandResult::Fail("Command required for stdio MCP servers. Use: /mcp add <name> --command <cmd>");
-        }
-
-        prosophor::McpServerConfig config;
-        config.name = server_name;
-        config.type = type;
-        config.command = command;
-        config.args = cmd_args;
-        config.enabled = true;
-
-        if (mcp_client.AddServer(config)) {
-            oss << "Added MCP server: " << server_name << "\n";
-            oss << "  Type: " << type << "\n";
-            oss << "  Command: " << command;
-            if (!cmd_args.empty()) {
-                for (const auto& arg : cmd_args) {
-                    oss << " " << arg;
-                }
-            }
-            oss << "\n";
-            return CommandResult::Ok(oss.str());
-        } else {
-            return CommandResult::Fail("Failed to add MCP server: " + server_name);
-        }
-    }
-
-    if (args[0] == "remove" && args.size() >= 2) {
-        std::string server_name = args[1];
-        if (mcp_client.RemoveServer(server_name)) {
-            return CommandResult::Ok("Removed MCP server: " + server_name);
-        } else {
-            return CommandResult::Fail("Failed to remove MCP server: " + server_name);
-        }
-    }
-
-    return CommandResult::Fail("Unknown mcp subcommand. Use: list, status, add <name>, remove <name>");
-}
-
 CommandResult CommandRegistry::CmdResume(const CommandContext&, const std::vector<std::string>& args) {
     auto& session_mgr = AgentSessionManager::GetInstance();
     std::ostringstream oss;
@@ -1509,7 +1401,6 @@ CommandResult CommandRegistry::CmdContext(const CommandContext&, const std::vect
 CommandResult CommandRegistry::CmdDoctor(const CommandContext& ctx, const std::vector<std::string>&) {
     auto& tracker = TokenTracker::GetInstance();
     auto& perm_mgr = PermissionManager::GetInstance();
-    auto& mcp_client = prosophor::McpClient::GetInstance();
     auto& lsp_manager = prosophor::LspManager::GetInstance();
 
     std::ostringstream oss;
@@ -1577,19 +1468,6 @@ CommandResult CommandRegistry::CmdDoctor(const CommandContext& ctx, const std::v
     oss << "  Allow rules: " << allow_rules.size() << "\n";
     oss << "  Deny rules: " << deny_rules.size() << "\n";
     oss << "  Ask rules: " << ask_rules.size() << "\n";
-    oss << "\n";
-
-    // MCP status
-    oss << "MCP Integration:\n";
-    auto tools = mcp_client.GetAvailableTools();
-    auto resources = mcp_client.GetAvailableResources();
-    if (tools.empty() && resources.empty()) {
-        oss << "  ⚠ No MCP servers configured\n";
-    } else {
-        oss << "  ✓ MCP servers connected\n";
-        oss << "  Tools: " << tools.size() << "\n";
-        oss << "  Resources: " << resources.size() << "\n";
-    }
     oss << "\n";
 
     // LSP status
@@ -2166,6 +2044,76 @@ CommandResult CommandRegistry::CmdRole(const CommandContext& ctx, const std::vec
     oss << "Configuration saved.\n";
     oss << "Note: Role changes apply to new sessions. Current session uses its original role configuration.";
     return CommandResult::Ok(oss.str());
+}
+
+CommandResult CommandRegistry::CmdAutomation(const CommandContext&,
+                                             const std::vector<std::string>& args) {
+    auto& config = ProsophorConfig::GetInstance();
+    const auto status_text = [&config]() {
+        std::ostringstream oss;
+        oss << "Automation（默认零配置，普通用户无需改 JSON）:\n"
+            << "  browser: " << (config.browser.enabled ? "on" : "off")
+            << "，窗口=" << (config.browser.visible ? "显示" : "隐藏")
+            << "，端口=" << config.browser.port
+            << "（自动探测/复用），Chrome/Edge="
+            << (config.browser.executable.empty() ? "自动" : config.browser.executable)
+            << "\n"
+            << "  desktop: " << (config.desktop.enabled ? "on" : "off")
+            << "（Windows），截图≤" << config.desktop.max_image_width << "x"
+            << config.desktop.max_image_height
+            << "，排除自身窗口=" << (config.desktop.exclude_self_window ? "on" : "off")
+            << "，UIA 超时=" << config.desktop.uia_timeout_seconds << "s\n";
+        return oss.str();
+    };
+
+    if (args.empty() || ToLower(args[0]) == "status") {
+        return CommandResult::Ok(
+            status_text() +
+            "\n用法: /automation browser on|off   启用/停用浏览器工具\n"
+            "      /automation browser show|hide 浏览器窗口\n"
+            "      /automation desktop on|off    桌面工具（截图/鼠标/键盘）");
+    }
+    if (args.size() < 2) {
+        return CommandResult::Fail(
+            "用法: /automation browser on|off|show|hide | desktop on|off");
+    }
+
+    const std::string target = ToLower(args[0]);
+    const std::string value = ToLower(args[1]);
+    auto parse_on_off = [&value](bool& flag) {
+        if (value == "on" || value == "true" || value == "1" ||
+            value == "enable") {
+            flag = true;
+            return true;
+        }
+        if (value == "off" || value == "false" || value == "0" ||
+            value == "disable") {
+            flag = false;
+            return true;
+        }
+        return false;
+    };
+
+    bool changed = false;
+    if (target == "browser" || target == "浏览器") {
+        if (value == "show" || value == "hide") {
+            config.browser.visible = (value == "show");
+            changed = true;
+        } else if (parse_on_off(config.browser.enabled)) {
+            changed = true;
+        }
+    } else if (target == "desktop" || target == "桌面") {
+        changed = parse_on_off(config.desktop.enabled);
+    }
+    if (!changed) {
+        return CommandResult::Fail(
+            "无效参数。用法: /automation browser on|off|show|hide | desktop on|off");
+    }
+
+    config.SaveToFile();
+    return CommandResult::Ok(
+        status_text() +
+        "\n已保存。enabled 变更需重启应用后工具列表才生效；窗口开关下次 browser_open 生效。");
 }
 
 CommandResult CommandRegistry::CmdModel(const CommandContext& ctx, const std::vector<std::string>& args) {

@@ -16,6 +16,14 @@ namespace prosophor {
 /// @return true if valid UTF-8, false otherwise
 bool IsUtf8(const std::string& input);
 
+/// SanitizeUtf8 - 把非法 UTF-8 字节替换为 U+FFFD，NUL 替换为空格。
+/// 用于工具输出/外部输入进入 JSON 前的兜底（nlohmann dump 遇到非法字节会抛异常）。
+std::string SanitizeUtf8(const std::string& input);
+
+/// TruncateUtf8 - 按字节上限截断，但保证不切断 UTF-8 多字节字符。
+/// 用于 prompt/记忆摘要等按长度截断后再做 JSON 序列化的场景。
+std::string TruncateUtf8(const std::string& input, size_t max_bytes);
+
 // ============================================================================
 // Case Conversion
 // ============================================================================

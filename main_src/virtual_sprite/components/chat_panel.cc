@@ -106,11 +106,24 @@ void ChatPanel::RenderContentInRect(float x, float y, float w, float h,
 
 /// Build display text from a message, including formatted tool content.
 static std::string BuildMessageDisplayText(const MessageSchema& msg) {
-    auto text = msg.text();
-    if (!text.empty()) return text;
-    // No text content — build display from tool_use / tool_result blocks.
+    size_t image_count = 0;
     for (const auto& b : msg.content) {
-        if (b.type == "tool_use") {
+        if (b.type == "image") ++image_count;
+    }
+
+    auto text = msg.text();
+    if (!text.empty()) {
+        if (image_count > 0) {
+            text += "\n[图片 " + std::to_string(image_count) + " 张]";
+        }
+        return text;
+    }
+    // No text content — build display from tool_use / tool_result / image blocks.
+    for (const auto& b : msg.content) {
+        if (b.type == "image") {
+            if (!text.empty()) text += "\n";
+            text += "[图片]";
+        } else if (b.type == "tool_use") {
             if (!text.empty()) text += "\n";
             text += "[Tool: " + b.name + "]";
             if (!b.input.is_null() && !b.input.empty()) {

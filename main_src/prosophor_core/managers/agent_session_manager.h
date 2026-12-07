@@ -88,6 +88,13 @@ public:
                             const std::string& sender_id = "",
                             const std::string& sender_name = "");
 
+    /// 异步发送并随附图片（图片绑定本条消息；合并批次含图时逐条处理）
+    void SendToSessionAsync(const std::string& session_id,
+                            const std::string& message,
+                            const std::vector<std::string>& image_paths,
+                            const std::string& sender_id = "",
+                            const std::string& sender_name = "");
+
     /// 获取会话
     AgentSession* GetSession(const std::string& session_id);
     const AgentSession* GetSession(const std::string& session_id) const;
@@ -179,9 +186,10 @@ private:
     mutable std::mutex mutex_;
 
     // ── Pending buffer（连续输入合并）─────────────────────
-    /// 一条待处理输入:text + 发送者(群聊多成员连发时逐条 Loop)
+    /// 一条待处理输入:text + 随附图片 + 发送者(群聊多成员连发时逐条 Loop)
     struct PendingInput {
         std::string text;
+        std::vector<std::string> image_paths;
         std::string sender_id;
         std::string sender_name;
     };

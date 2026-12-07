@@ -1,7 +1,7 @@
 # 模块: prosophor_core — 核心业务逻辑
 
 ## 用途
-所有前端（TUI 和 SDL）共享的核心业务逻辑层。管理 LLM 提供商、会话、工具注册、命令、内存/文件系统、技能、MCP 客户端、LSP 集成、计划模式、任务管理、子 Agent 协调、权限、Token 跟踪、定时任务、对话策略（消息预处理 + 上下文压缩）。
+所有前端（TUI 和 SDL）共享的核心业务逻辑层。管理 LLM 提供商、会话、工具注册、命令、内存/文件系统、技能、LSP 集成、QQ 机器人、计划模式、任务管理、子 Agent 协调、权限、Token 跟踪、定时任务、对话策略（消息预处理 + 上下文压缩）。
 
 ## 关键子目录与文件
 
@@ -10,10 +10,9 @@
 - `config/` — `ProsophorConfig`、`EffortConfig`、`LlmProviderConfig`、`ToolConfig`、`SkillsConfig`、`SecurityConfig`
 - `providers/` — `LLMProvider` 抽象基类 + Anthropic/OpenAI/Ollama 实现 + 流处理器
   （ASR/TTS provider 已下沉到 `base/voice_interaction/providers/`）
-- `tools/` — `ToolRegistry`（文件、bash、web、内存、git、MCP、补丁操作）
+- `tools/` — `ToolRegistry`（文件、bash、web、内存、git、补丁操作）
 - `managers/` — 会话、内存、权限、技能、插件、Token、后台任务、主动触发管理器
-- `mcp/` — `McpClient`（stdio/SSE/WebSocket）
-- `services/` — LSP 管理器、定时任务调度器（TTS 语音见 `base/voice_interaction/`）
+- `services/` — LSP 管理器、定时任务调度器、IM Bot 多实例管理（QQ / 飞书，群聊 @ 文字回复）（TTS 语音见 `base/voice_interaction/`）
 - `network/` — HTTP 客户端 + 本地模型工具
 - `agents/` — 计划模式、任务管理器、子 Agent 协调
 - `command_registry.h` — 约 30 个内置命令
@@ -42,7 +41,7 @@
 | `public/memory.h` | 记忆文件管理面板 |
 | `public/skill.h` | 技能加载/编辑面板 |
 | `public/security.h` | 权限规则面板 |
-| `public/mcp.h` | MCP 服务器面板 |
+| `public/im_bot.h` | IM Bot 管理页/启停 |
 
 provider 就绪状态走 `AgentEngine::GetProviderStatus`，前端不直接接触 `LLMProvider`；
 LLM 回合统一走 `AgentCore::Loop`；NutriBot 周期感知使用独立 session（无工具、保留文字上下文，图片只服务当轮），状态隔离在 session 内；
@@ -93,7 +92,6 @@ LLM 回合统一走 `AgentCore::Loop`；NutriBot 周期感知使用独立 sessio
 │y          │ │istry     │ │Manager     │ │  （非单例）    │
 │→Permissio │ │→AgentSess│ │→AgentSessi │ │              │
 │nMgr       │ │ion       │ │onManager   │ │              │
-│→McpClient │ │          │ │            │ │              │
 │→BackgndRun│ │          │ │            │ │              │
 └──────────┘ └──────────┘ └────────────┘ └──────────────┘
 
@@ -105,7 +103,7 @@ LLM 回合统一走 `AgentCore::Loop`；NutriBot 周期感知使用独立 sessio
 │  managers/permission_manager.h, plugin_manager.h        │
 │  managers/background_task_manager.h, skill_loader.h     │
 │  services/cron_scheduler.h, lsp_manager.h, tts_speaker │
-│  mcp/mcp_client.h, network/curl_client.h                │
+│  network/curl_client.h                                  │
 └──────────────────────────────────────────────────────┘
 ```
 
@@ -131,12 +129,12 @@ LLM 回合统一走 `AgentCore::Loop`；NutriBot 周期感知使用独立 sessio
 | `BackgroundRunTool` | `tools/command_tools/background_run_tool.h` | **否** | 工具包装，委托给 BackgroundTaskManager |
 | `LlamaCppServerManager` | `local_server/llamacpp_server_manager.h` | 是 | llama-server 子进程启停与健康检查 |
 | `ActiveTriggerManager` | `managers/active_trigger_manager.h` | 是 | 定时/空闲 LLM 主动触发 |
-| `McpClient` | `mcp/mcp_client.h` | 是 | MCP 服务器连接与工具发现 |
 | `PlanModeManager` | `agents/plan_mode.h` | 是 | 计划模式进入/退出/步骤管理 |
 | `TaskManager` | `agents/task_manager.h` | 是 | 任务 CRUD 与持久化 |
 | `SubagentCoordinator` | `agents/subagent_coordinator.h` | 是 | 子 Agent 创建与并行执行 |
 | `CronScheduler` | `services/cron_scheduler.h` | 是 | 定时任务调度 |
 | `LspManager` | `services/lsp_manager.h` | 是 | LSP 诊断/跳转/补全 |
+| `ImBotManager` | `services/im_bot.h` | 是 | 多 IM Bot 管理与运行（QQ / 飞书，群聊 @） |
 | `TtsSpeaker` | `providers/tts/tts_speaker.h` | 是 | 文本转语音（异步队列） |
 | `HttpClient` | `network/curl_client.h` | 是 | HTTP 连接池与流式请求 |
 | `ProsophorConfig` | `config/config.h` | 是 | 顶层配置持有着 |

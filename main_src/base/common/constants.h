@@ -40,9 +40,6 @@ inline constexpr int kDefaultToolTimeoutSec = 60;
 inline constexpr int kToolResultMaxChars = 50000;
 inline constexpr int kToolResultKeepLines = 50;
 
-// MCP settings
-inline constexpr int kDefaultMcpTimeoutSec = 30;
-
 // Gateway / HTTP ports
 inline constexpr int kDefaultGatewayPort = 18800;
 inline constexpr int kDefaultHttpPort = 18801;
@@ -60,6 +57,7 @@ inline constexpr const char* kGray   = "\033[90m";  // thinking (dim/internal)
 inline constexpr const char* kGreen  = "\033[32m";  // prompt / complete
 inline constexpr const char* kCyan   = "\033[36m";  // tool execution
 inline constexpr const char* kRed    = "\033[31m";  // error
+inline constexpr const char* kYellow = "\033[33m";  // warning / degraded
 }
 
 }  // namespace prosophor

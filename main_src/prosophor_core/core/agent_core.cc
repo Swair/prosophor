@@ -12,13 +12,17 @@
 #include "common/log_wrapper.h"
 
 #include "common/constants.h"
+#include "config/config.h"
 #include "managers/skill_loader.h"
 #include "managers/token_tracker.h"
 #include "core/reference_parser.h"
 #include "common/time_wrapper.h"
+#include "common/string_utils.h"
 #include "tools/tool_registry.h"
+#include "tools/tool_context.h"
 #include "core/dialog_strategy.h"
 #include "core/memory_manager.h"
+#include "core/vision_service.h"
 
 namespace prosophor {
 
@@ -60,6 +64,12 @@ bool AgentCore::ExecuteToolCalls(const std::vector<ToolUseSchema>& tool_calls,
                                   int& iterations) {
     LOG_DEBUG("LLM requested {} tool calls", tool_calls.size());
 
+    // 丢弃残留：SubagentCoordinator 等直调 ExecuteTool 的线程可能留下图片
+    ToolRegistry::TakePendingToolImages();
+
+    // 工具回合上下文：截图坐标归属 + 二次视觉分析回调（会话在工具执行期存活）
+    const ToolExecutionContext tool_context = BuildToolExecutionContext(session);
+
     // Build results message
     MessageSchema results_msg;
     results_msg.role = "user";
@@ -70,7 +80,11 @@ bool AgentCore::ExecuteToolCalls(const std::vector<ToolUseSchema>& tool_calls,
         assistant_msg.AddToolUseContent(tc.id, tc.name, tc.arguments);
         session.SetOutput(AgentRuntimeState::EXECUTING_TOOL, std::string("Tool using: ") + tc.name + ", args: " + tc.arguments.dump());
         try {
+            ScopedToolExecutionContext tool_scope(tool_context);
             auto result = session.tool_executor_(tc.name, tc.arguments);
+            // 工具输出可能含二进制/非法 UTF-8（如误读图片）：先清洗，
+            // 否则消息进入 JSON 序列化时 nlohmann 会抛 type_error.316。
+            result = SanitizeUtf8(result);
             // Only truncate successful results, keep error output intact
             result = TruncateToolResult(result, kToolResultMaxChars, kToolResultKeepLines);
             session.SetOutput(AgentRuntimeState::EXECUTING_TOOL, std::string("Tool using: ") + tc.name + ", result: " + result);
@@ -79,9 +93,26 @@ bool AgentCore::ExecuteToolCalls(const std::vector<ToolUseSchema>& tool_calls,
             // Tool execution failed - DON'T truncate error message
             // Full error context is critical for LLM to diagnose and fix the issue
             has_tool_error = true;
-            std::string error_result = e.what();
+            std::string error_result = SanitizeUtf8(e.what());
             session.SetOutput(AgentRuntimeState::STATE_ERROR, std::string("Tool using: ") + tc.name + ", error_result: " + error_result);
             results_msg.AddToolResultContent(tc.id, error_result);
+        }
+    }
+
+    // 工具截图 → 模型图像输入：仅视觉模型注入；先清历史图片，只留最新一轮
+    std::vector<std::string> tool_images = ToolRegistry::TakePendingToolImages();
+    if (!tool_images.empty()) {
+        const VisionCapability vision = QueryVisionCapability(session);
+        if (vision.available) {
+            session.ClearHistoryImages();
+            for (auto& path : tool_images) {
+                results_msg.AddImageContent(std::move(path));
+            }
+            LOG_DEBUG("Attached {} tool result image(s) to results message",
+                      tool_images.size());
+        } else {
+            LOG_DEBUG("Model has no image input ({}); skipped {} tool result image(s)",
+                      vision.reason, tool_images.size());
         }
     }
 

@@ -15,6 +15,8 @@
 #include "managers/skill_loader.h"
 #include "core/agent_session.h"
 #include "core/agent_core.h"
+#include "core/vision_service.h"
+#include "tools/tool_context.h"
 
 namespace prosophor {
 
@@ -107,7 +109,10 @@ void SubagentCoordinator::RunSubagent(Subagent& agent) {
         session.SetRole(nullptr);
         // Set runtime dependencies
         session.tool_executor_ =
-            [&tool_registry](const std::string& name, const nlohmann::json& args) {
+            [&tool_registry, &session](const std::string& name,
+                                       const nlohmann::json& args) {
+                ScopedToolExecutionContext tool_scope(
+                    BuildToolExecutionContext(session));
                 return tool_registry.ExecuteTool(name, args);
             };
 

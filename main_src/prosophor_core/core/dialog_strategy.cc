@@ -18,13 +18,13 @@ namespace prosophor {
 // ═══════════════════════════════════════════════════════════════
 
 void DialogStrategy::DefaultPreprocessor(const std::string& processed_message, AgentSession& session) {
-    if (processed_message.empty()) return;
+    if (processed_message.empty() && !session.HasPendingImages()) return;
     std::string ts = SystemClock::GetCurrentTimestamp();
     session.AddUserMessage("[" + ts + "]\n" + processed_message);
 }
 
 void DialogStrategy::SummarizingPreprocessor(const std::string& processed_message, AgentSession& session) {
-    if (processed_message.empty()) return;
+    if (processed_message.empty() && !session.HasPendingImages()) return;
 
     std::string ts = SystemClock::GetCurrentTimestamp();
     std::string user_content = "[" + ts + "]\n";
@@ -132,7 +132,7 @@ void DialogStrategy::Preprocess(const std::string& message, AgentSession& sessio
     auto* role = session.GetRole();
     bool enable_summary = role && role->enable_summary;
 
-    if (message.empty()) return;
+    if (message.empty() && !session.HasPendingImages()) return;
 
     if (preprocessor_) {
         preprocessor_(message, session);

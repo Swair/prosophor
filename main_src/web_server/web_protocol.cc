@@ -39,7 +39,14 @@ std::optional<ClientFrame> ParseClientFrame(const std::string& json_text) {
         send.chat_id       = json.value("chat_id", "");
         send.text          = json.value("text", "");
         send.client_msg_id = json.value("client_msg_id", "");
-        if (send.chat_id.empty() || send.text.empty()) {
+        if (json.contains("image_ids") && json["image_ids"].is_array()) {
+            for (const auto& item : json["image_ids"]) {
+                if (item.is_string()) send.image_ids.push_back(item.get<std::string>());
+            }
+        }
+        // 纯图片消息允许空 text
+        if (send.chat_id.empty() ||
+            (send.text.empty() && send.image_ids.empty())) {
             return std::nullopt;
         }
         frame.send = std::move(send);

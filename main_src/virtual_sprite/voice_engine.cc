@@ -41,6 +41,10 @@ VoiceEngine::VoiceEngine() {
     interaction_config.tuning.pre_roll_frames = 5;
     interaction_config.tuning.min_utterance_frames = 0;
     interaction_config.tuning.min_peak = 0;
+    // 短噪声（点击/环境声）会被 WebRTC VAD 起判 3 帧，SenseVoice 对这类
+    // 90ms 有声 + 大面积静音的片段会幻觉出 "Yeah."/"。"；要求至少 180ms
+    // 的有效有声帧才送识别。
+    interaction_config.tuning.min_voiced_frames = 6;
     interaction_config.tuning.drop_utterance_if_asr_busy = false;
     interaction_config.tuning.emit_interim = !local_asr;
     interaction_config.tuning.interim_voiced_frames = 10;

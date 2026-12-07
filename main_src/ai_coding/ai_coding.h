@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <string>
+#include <vector>
 #include "common/noncopyable.h"
 #include "common/input_event.h"
 
@@ -25,9 +26,14 @@ class AiCoding : public Noncopyable {
 
     void RegisterCallbacks();
     void HandleInputEvent(const InputEvent& event);
+    /// /image add|list|clear|remove 本地命令（附件托盘，随下一条消息发送）
+    void HandleImageCommand(const std::vector<std::string>& args);
+    /// 发送文本 + 待发图片；模型不支持图片时剥离并提示
+    void SendTextWithAttachments(const std::string& text);
 
     std::string session_id_;
     std::atomic<bool> interrupted_{false};
+    std::vector<std::string> pending_images_;
 };
 
 }  // namespace prosophor

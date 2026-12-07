@@ -117,6 +117,7 @@ void ProviderEntryCard::Render() {
             ModelConfig mc;
             mc.name = new_key;
             mc.model = new_key;
+            mc.input = {"text"};  // 视觉能力需用户显式勾选后才写入 input
             entry_.models[new_key] = mc;
         }
     }

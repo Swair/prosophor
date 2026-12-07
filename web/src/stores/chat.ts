@@ -3,12 +3,20 @@ import type { ServerFrame } from '../types/protocol';
 import { wsClient } from '../api/ws';
 import { useAuthStore } from './auth';
 
+export interface ChatImage {
+  /// /api/uploads 返回的上传 id
+  id: string;
+  /// 本地预览 URL(乐观消息);历史消息为空时按 id 鉴权拉取
+  url?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   streaming?: boolean;
   ts: number;
+  images?: ChatImage[];
 }
 
 export type SessionState =
@@ -28,8 +36,10 @@ interface ChatState {
   error: string;
 
   handleFrame: (frame: ServerFrame) => void;
-  loadHistory: (items: Array<{ role: string; content: string; ts?: string }>) => void;
-  sendMessage: (chatId: string, text: string) => void;
+  loadHistory: (
+    items: Array<{ role: string; content: string; ts?: string; images?: string[] }>,
+  ) => void;
+  sendMessage: (chatId: string, text: string, images?: ChatImage[]) => void;
   stop: (chatId: string) => void;
   reset: () => void;
 }
@@ -62,6 +72,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       content: m.content,
       streaming: false,
       ts: toTs(m.ts),
+      images: (m.images ?? []).map((id) => ({ id })),
     }));
     set({
       messages: msgs,
@@ -151,17 +162,32 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
-  sendMessage: (chatId, text) => {
+  sendMessage: (chatId, text, images = []) => {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed && images.length === 0) return;
     const clientMsgId = genId();
     set((s) => ({
-      messages: [...s.messages, { id: clientMsgId, role: 'user', content: trimmed, ts: Date.now() }],
+      messages: [
+        ...s.messages,
+        {
+          id: clientMsgId,
+          role: 'user',
+          content: trimmed,
+          ts: Date.now(),
+          images: images.length > 0 ? images : undefined,
+        },
+      ],
       state: 'idle',
       stateMsg: '',
       error: '',
     }));
-    wsClient.send({ type: 'send', chat_id: chatId, text: trimmed, client_msg_id: clientMsgId });
+    wsClient.send({
+      type: 'send',
+      chat_id: chatId,
+      text: trimmed,
+      client_msg_id: clientMsgId,
+      image_ids: images.map((image) => image.id),
+    });
   },
 
   stop: (chatId) => {

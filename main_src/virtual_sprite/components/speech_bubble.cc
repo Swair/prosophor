@@ -18,9 +18,10 @@ SpeechBubble::SpeechBubble()
     AddChild(chat_panel_.get());
 
     input_panel_->SetSendButtonColor(media_engine::Colors::Orange);
-    input_panel_->SetOnSubmit([this](const std::string& msg) {
-        if (on_submit_) { on_submit_(msg); }
-    });
+    input_panel_->SetOnSubmit(
+        [this](const std::string& msg, const std::vector<std::string>& images) {
+            if (on_submit_) on_submit_(msg, images);
+        });
     chat_panel_->SetRoleFilter("assistant");
     chat_panel_->SetHideRoleLabels(true);
     chat_panel_->SetUserBgColor(media_engine::Colors::Transparent);

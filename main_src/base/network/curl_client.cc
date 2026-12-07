@@ -172,6 +172,9 @@ HttpResponse HttpClient::Get(const HttpRequest& request) {
     curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
     curl_easy_setopt(curl, CURLOPT_URL, request.url.c_str());
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, request.headers);
+    if (!request.no_proxy.empty()) {
+        curl_easy_setopt(curl, CURLOPT_NOPROXY, request.no_proxy.c_str());
+    }
     if (request.connect_timeout_ms > 0) {
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, request.connect_timeout_ms);
     } else {
@@ -267,6 +270,9 @@ HttpResponse HttpClient::PerformBodyRequest(const HttpRequest& request, bool is_
     curl_easy_setopt(curl, CURLOPT_URL, request.url.c_str());
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, request.headers);
     curl_easy_setopt(curl, CURLOPT_POSTFIELDS, request.body.c_str());
+    if (!request.no_proxy.empty()) {
+        curl_easy_setopt(curl, CURLOPT_NOPROXY, request.no_proxy.c_str());
+    }
     if (request.connect_timeout_ms > 0) {
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, request.connect_timeout_ms);
     } else {

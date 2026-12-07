@@ -103,6 +103,13 @@ void ChatWindow::RenderConfigView(int cont_x, int cont_y, int cont_w, int cont_h
             });
             gen.Field(L.Get("general_enable_summary").c_str(),
                 [&](){ media_engine::ImGuiWidget::Checkbox("##cfg_sum", &config.enable_summary); });
+            // 自动化开关：端口/profile/目录等细节全自动，普通用户只需这三项。
+            gen.Field(L.Get("general_browser_enabled").c_str(),
+                [&](){ media_engine::ImGuiWidget::Checkbox("##cfg_browser", &config.browser.enabled); });
+            gen.Field(L.Get("general_browser_visible").c_str(),
+                [&](){ media_engine::ImGuiWidget::Checkbox("##cfg_browser_vis", &config.browser.visible); });
+            gen.Field(L.Get("general_desktop_enabled").c_str(),
+                [&](){ media_engine::ImGuiWidget::Checkbox("##cfg_desktop", &config.desktop.enabled); });
             gen.Field(L.Get("general_sprite_assets_dir").c_str(), [&](){
                 char buf[512]; std::strncpy(buf, config.sprite_assets_dir.c_str(), sizeof(buf)-1); buf[sizeof(buf)-1] = 0;
                 float input_w = std::max(120.0f, ((cx + cw) - gen.WidgetX() - 36.0f - 4.0f) * 0.75f);

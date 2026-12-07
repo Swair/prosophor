@@ -3,6 +3,7 @@
 
 #include "config/config.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -262,6 +263,13 @@ ModelConfig ModelConfig::FromJson(const nlohmann::json& json) {
     config.reasoning_effort = json.value("reasoning_effort", json.value("reasoningEffort", "medium"));
     config.use_tools = json.value("use_tools", json.value("useTools", true));
     config.enable_streaming = json.value("enable_streaming", json.value("enableStreaming", true));
+    if (json.contains("input") && json["input"].is_array()) {
+        std::vector<std::string> inputs;
+        for (const auto& item : json["input"]) {
+            if (item.is_string()) inputs.push_back(item.get<std::string>());
+        }
+        if (!inputs.empty()) config.input = std::move(inputs);
+    }
     config.auto_compact = json.value("auto_compact", json.value("autoCompact", true));
     config.compact_max_messages = json.value("compact_max_messages", json.value("compactMaxMessages", kDefaultCompactMaxMessages));
     config.compact_keep_recent = json.value("compact_keep_recent", json.value("compactKeepRecent", kDefaultCompactKeepRecent));
@@ -519,6 +527,43 @@ WebConfig WebConfig::FromJson(const nlohmann::json& json) {
     return config;
 }
 
+QqBotConfig QqBotConfig::FromJson(const nlohmann::json& json) {
+    QqBotConfig config;
+    config.enabled       = json.value("enabled", false);
+    config.app_id        = json.value("app_id", "");
+    config.client_secret = json.value("client_secret", "");
+    config.role          = json.value("role", "default");
+    if (json.contains("allowed_groups") && json["allowed_groups"].is_array()) {
+        config.allowed_groups = json["allowed_groups"].get<std::vector<std::string>>();
+    }
+    return config;
+}
+
+BrowserConfig BrowserConfig::FromJson(const nlohmann::json& json) {
+    BrowserConfig config;
+    config.enabled            = json.value("enabled", config.enabled);
+    config.visible            = json.value("visible", config.visible);
+    config.port               = json.value("port", config.port);
+    config.executable         = ExpandHome(json.value("executable", config.executable));
+    config.profile_dir        = ExpandHome(json.value("profile_dir", config.profile_dir));
+    config.screenshot_dir     = ExpandHome(json.value("screenshot_dir", config.screenshot_dir));
+    config.max_content_length = json.value("max_content_length", config.max_content_length);
+    return config;
+}
+
+DesktopConfig DesktopConfig::FromJson(const nlohmann::json& json) {
+    DesktopConfig config;
+    config.enabled          = json.value("enabled", config.enabled);
+    config.screenshot_dir   = ExpandHome(json.value("screenshot_dir", config.screenshot_dir));
+    config.max_image_width  = json.value("max_image_width", config.max_image_width);
+    config.max_image_height = json.value("max_image_height", config.max_image_height);
+    config.exclude_self_window =
+        json.value("exclude_self_window", config.exclude_self_window);
+    config.uia_timeout_seconds =
+        json.value("uia_timeout_seconds", config.uia_timeout_seconds);
+    return config;
+}
+
 ActiveTriggerConfig ActiveTriggerConfig::FromJson(const nlohmann::json& json) {
     ActiveTriggerConfig config;
     config.role = json.value("role", "");
@@ -674,6 +719,26 @@ ProsophorConfig ProsophorConfig::FromJson(const nlohmann::json& json) {
     if (expanded.contains("web") && expanded["web"].is_object()) {
         config.web = WebConfig::FromJson(expanded["web"]);
     }
+    if (expanded.contains("qq") && expanded["qq"].is_object()) {
+        config.qq = QqBotConfig::FromJson(expanded["qq"]);
+    }
+    // 工具开关优先读新结构 tools.{browser,desktop}；
+    // 兼容旧版顶层 browser/desktop（旧文件加载后，保存会自动迁移到 tools）。
+    if (expanded.contains("browser") && expanded["browser"].is_object()) {
+        config.browser = BrowserConfig::FromJson(expanded["browser"]);
+    }
+    if (expanded.contains("desktop") && expanded["desktop"].is_object()) {
+        config.desktop = DesktopConfig::FromJson(expanded["desktop"]);
+    }
+    if (expanded.contains("tools") && expanded["tools"].is_object()) {
+        const auto& tools = expanded["tools"];
+        if (tools.contains("browser") && tools["browser"].is_object()) {
+            config.browser = BrowserConfig::FromJson(tools["browser"]);
+        }
+        if (tools.contains("desktop") && tools["desktop"].is_object()) {
+            config.desktop = DesktopConfig::FromJson(tools["desktop"]);
+        }
+    }
     if (expanded.contains("active_trigger") && expanded["active_trigger"].is_object()) {
         config.active_trigger = ActiveTriggerConfig::FromJson(expanded["active_trigger"]);
     }
@@ -811,6 +876,8 @@ void ProsophorConfig::CreateDefaultConfig(const std::string& filepath) {
             "temperature": 0.7,
             "max_tokens": 8192,
             "context_window": 128000,
+            // input 声明模型可接收的模态；含 "image" 才会把工具截图/视觉分析注入上下文
+            "input": ["text", "image"],
             "use_tools": true,
             "thinking": false,
             "thinking_budget_tokens": 4096,
@@ -865,6 +932,30 @@ void ProsophorConfig::CreateDefaultConfig(const std::string& filepath) {
     "token_ttl_hours": 168
   },
 
+  // Tools: browser/desktop automation.
+  // 全部为默认值时整段可省略（零配置）；只有改过的字段才需要写。
+  "tools": {
+    // Built-in browser automation (CDP; launches Chrome/Edge on demand)
+    "browser": {
+      "enabled": true,
+      "visible": true,
+      "port": 9222,
+      "executable": "",
+      "profile_dir": "",
+      "screenshot_dir": "",
+      "max_content_length": 12000
+    },
+    // Desktop automation (screen capture + mouse/keyboard; Windows only)
+    "desktop": {
+      "enabled": true,
+      "screenshot_dir": "",
+      "max_image_width": 1920,
+      "max_image_height": 1080,
+      "exclude_self_window": true,
+      "uia_timeout_seconds": 5
+    }
+  },
+
   // Active triggers (plugins under active/; role empty = default_role[0])
   "active_trigger": {
     "role": ""
@@ -875,6 +966,24 @@ void ProsophorConfig::CreateDefaultConfig(const std::string& filepath) {
     file.close();
 }
 
+bool ModelConfig::SupportsImageInput() const {
+    return std::find(input.begin(), input.end(), "image") != input.end();
+}
+
+void ModelConfig::SetImageInputEnabled(bool enabled) {
+    if (enabled) {
+        if (std::find(input.begin(), input.end(), "text") == input.end()) {
+            input.insert(input.begin(), "text");
+        }
+        if (std::find(input.begin(), input.end(), "image") == input.end()) {
+            input.push_back("image");
+        }
+        return;
+    }
+    input.erase(std::remove(input.begin(), input.end(), "image"), input.end());
+    if (input.empty()) input.push_back("text");
+}
+
 int ModelConfig::DynamicMaxIterations() const {
     if (context_window <= kContextWindow32K) return kMinMaxIterations;
     if (context_window >= kContextWindow200K) return kMaxMaxIterations;
@@ -883,6 +992,44 @@ int ModelConfig::DynamicMaxIterations() const {
                    (kContextWindow200K - kContextWindow32K);
     return kMinMaxIterations +
            static_cast<int>(ratio * (kMaxMaxIterations - kMinMaxIterations));
+}
+
+bool ProsophorConfig::ModelSupportsImageInput(const std::string& provider_name,
+                                              const std::string& model) const {
+    if (provider_name.empty() || model.empty()) return false;
+
+    auto contains_image = [](const std::vector<std::string>& inputs) {
+        return std::find(inputs.begin(), inputs.end(), "image") != inputs.end();
+    };
+
+    auto provider_it = llm_providers.find(provider_name);
+    if (provider_it == llm_providers.end()) return false;
+    const auto& provider = provider_it->second;
+
+    // 合并后的 model_configs 键是 "provider/model"；兼容裸 model 键
+    auto lookup_model_config = [&](const std::string& key) -> int {
+        auto it = provider.model_configs.find(key);
+        if (it == provider.model_configs.end()) return -1;
+        return contains_image(it->second.input) ? 1 : 0;
+    };
+    const int merged = lookup_model_config(provider_name + "/" + model);
+    if (merged >= 0) return merged == 1;
+    const int plain = lookup_model_config(model);
+    if (plain >= 0) return plain == 1;
+
+    // 数组格式解析时按数组项保留的原始模型配置
+    for (const auto& entry : provider.entries) {
+        auto it = entry.models.find(model);
+        if (it != entry.models.end()) return contains_image(it->second.input);
+    }
+
+    // provider 元数据（models 数组的 id/name/input 声明）
+    for (const auto& definition : provider.models) {
+        if (definition.id == model || definition.name == model) {
+            return contains_image(definition.input);
+        }
+    }
+    return false;
 }
 
 // ==================== ProsophorConfig JSON Serialization ====================
@@ -947,6 +1094,10 @@ nlohmann::ordered_json ProsophorConfig::ToJson() const {
                         model_json["max_tokens"] = model_config.max_tokens;
                         model_json["context_window"] = model_config.context_window;
                     }
+                    // 视觉能力声明必须回写，否则设置面板 Save 会丢掉 input
+                    if (!model_config.input.empty()) {
+                        model_json["input"] = model_config.input;
+                    }
                     if (model_config.thinking) {
                         model_json["thinking"] = true;
                         model_json["thinking_budget_tokens"] = model_config.thinking_budget_tokens;
@@ -976,6 +1127,9 @@ nlohmann::ordered_json ProsophorConfig::ToJson() const {
                 model_json["temperature"] = model_config.temperature;
                 model_json["max_tokens"] = model_config.max_tokens;
                 model_json["context_window"] = model_config.context_window;
+                if (!model_config.input.empty()) {
+                    model_json["input"] = model_config.input;
+                }
                 if (model_config.thinking) {
                     model_json["thinking"] = true;
                     model_json["thinking_budget_tokens"] = model_config.thinking_budget_tokens;
@@ -1015,12 +1169,63 @@ nlohmann::ordered_json ProsophorConfig::ToJson() const {
     web_json["token_ttl_hours"] = web.token_ttl_hours;
     json["web"] = web_json;
 
+    // 旧 "qq" 段不再回写：QQ 机器人配置已迁移到 ~/.prosophor/im_bots/*.json
+    // （config.qq 仅保留 FromJson 用于一次性迁移）。
+
+    // Serialize browser/desktop：默认零配置 —— 全部为默认值时整段不写；
+    // 只有用户改过的字段才落盘（enabled/visible 主开关随段出现），
+    // 避免普通用户的 settings.json 出现看不懂的默认块。
+    const bool browser_custom =
+        browser.enabled != true || browser.visible != true ||
+        browser.port != 9222 || !browser.executable.empty() ||
+        !browser.profile_dir.empty() || !browser.screenshot_dir.empty() ||
+        browser.max_content_length != 12000;
+    nlohmann::ordered_json browser_json;
+    if (browser_custom) {
+        browser_json["enabled"] = browser.enabled;
+        browser_json["visible"] = browser.visible;
+        if (browser.port != 9222) browser_json["port"] = browser.port;
+        if (!browser.executable.empty())
+            browser_json["executable"] = browser.executable;
+        if (!browser.profile_dir.empty())
+            browser_json["profile_dir"] = browser.profile_dir;
+        if (!browser.screenshot_dir.empty())
+            browser_json["screenshot_dir"] = browser.screenshot_dir;
+        if (browser.max_content_length != 12000)
+            browser_json["max_content_length"] = browser.max_content_length;
+    }
+
+    const bool desktop_custom =
+        desktop.enabled != true || !desktop.screenshot_dir.empty() ||
+        desktop.max_image_width != 1920 || desktop.max_image_height != 1080 ||
+        desktop.exclude_self_window != true || desktop.uia_timeout_seconds != 5;
+    nlohmann::ordered_json desktop_json;
+    if (desktop_custom) {
+        desktop_json["enabled"] = desktop.enabled;
+        if (!desktop.screenshot_dir.empty())
+            desktop_json["screenshot_dir"] = desktop.screenshot_dir;
+        if (desktop.max_image_width != 1920)
+            desktop_json["max_image_width"] = desktop.max_image_width;
+        if (desktop.max_image_height != 1080)
+            desktop_json["max_image_height"] = desktop.max_image_height;
+        if (!desktop.exclude_self_window)
+            desktop_json["exclude_self_window"] = false;
+        if (desktop.uia_timeout_seconds != 5)
+            desktop_json["uia_timeout_seconds"] = desktop.uia_timeout_seconds;
+    }
+
+    // 工具开关统一收在 tools 段；两项全默认时整段不写。
+    nlohmann::ordered_json tools_json;
+    if (browser_custom) tools_json["browser"] = browser_json;
+    if (desktop_custom) tools_json["desktop"] = desktop_json;
+    if (!tools_json.empty()) json["tools"] = tools_json;
+
     // Serialize active_trigger (role only; owner is a reserved constant)
     nlohmann::ordered_json active_trigger_json;
     active_trigger_json["role"] = active_trigger.role;
     json["active_trigger"] = active_trigger_json;
 
-    // Note: tools 段仍不写回（由独立配置文件管理）
+    // 工具权限（allow/deny）走 security/permission，不在 tools 段写回。
 
     return json;
 }

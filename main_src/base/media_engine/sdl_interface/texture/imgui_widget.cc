@@ -129,6 +129,7 @@ struct InputText::Impl {
     StringCallback on_text_changed_; // 文本变化回调
     bool enter_returns_true_ = false; // Enter 键返回 true
     bool enter_pressed_ = false;    // Enter 是否被按下
+    bool text_pending_ = false;     // SetText 后待同步进 ImGui 编辑态
 };
 
 /**
@@ -167,6 +168,9 @@ std::string InputText::GetText() const {
  */
 void InputText::SetText(const std::string& text) {
     strncpy(impl_->buffer_.data(), text.c_str(), impl_->buffer_.size() - 1);
+    impl_->buffer_.back() = '\0';
+    // 编辑态下 ImGui 用私有副本显示/回写；标记待同步，Render 时强制重载。
+    impl_->text_pending_ = true;
 }
 
 /**
@@ -221,6 +225,16 @@ bool InputText::Render(float pos_x, float pos_y) {
         ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(
             bg_color_.r / 255.0f, bg_color_.g / 255.0f,
             bg_color_.b / 255.0f, bg_color_.a / 255.0f));
+    }
+
+    // 编辑态下 ImGui 忽略外部写入的 buffer；SetText 后请求从用户缓冲区重载，
+    // 光标移到末尾（语音识别追加场景）。
+    if (impl_->text_pending_) {
+        if (ImGuiInputTextState* state =
+                ImGui::GetInputTextState(ImGui::GetID(impl_->label_.c_str()))) {
+            state->ReloadUserBufAndMoveToEnd();
+        }
+        impl_->text_pending_ = false;
     }
 
     bool changed = ImGui::InputText(impl_->label_.c_str(), impl_->buffer_.data(),

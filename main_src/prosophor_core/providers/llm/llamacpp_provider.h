@@ -33,6 +33,7 @@ public:
     std::string GetLoadError() const override;
 
     std::string GetProviderName() const override { return "llamacpp"; }
+    bool SupportsImageTransport() const override { return false; }
     std::vector<std::string> GetSupportedModels() const override;
     std::string Serialize(const ChatRequest& request) const override;
     ChatResponse Deserialize(const std::string& json_str) const override;

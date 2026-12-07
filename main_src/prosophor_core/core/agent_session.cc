@@ -210,6 +210,11 @@ void AgentSession::SetNextImages(std::vector<std::string> image_paths) {
     next_image_paths_ = std::move(image_paths);
 }
 
+bool AgentSession::HasPendingImages() const {
+    std::lock_guard<std::mutex> lock(render_mutex_);
+    return !next_image_paths_.empty();
+}
+
 void AgentSession::ClearHistoryImages() {
     std::lock_guard<std::mutex> lock(render_mutex_);
     for (auto& message : messages_) {
@@ -279,6 +284,7 @@ void AgentSession::FlushToDisk() {
             j["group"] = group_id_.empty() ? owner_id_ : group_id_;
         j["session_type"] = SessionTypeToString(session_type_);
 
+        nlohmann::json images = nlohmann::json::array();
         for (const auto& block : messages_[i].content) {
             if (block.type == "text") {
                 j["content"] = block.text;
@@ -287,8 +293,12 @@ void AgentSession::FlushToDisk() {
                 j["args"] = block.input;
             } else if (block.type == "tool_result") {
                 j["result"] = block.content;
+            } else if (block.type == "image") {
+                const std::string path = block.input.value("path", "");
+                if (!path.empty()) images.push_back(path);
             }
         }
+        if (!images.empty()) j["images"] = std::move(images);
         batch += j.dump() + "\n";
     }
 

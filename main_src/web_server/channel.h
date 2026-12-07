@@ -5,6 +5,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "prosophor_core/public/core_types.h"
 
@@ -27,6 +28,8 @@ struct ImMessage {
     std::string sender_name;  // 发言成员展示名,可空
     std::string text;         // 去 @ 后的消息文本
     std::string message_id;   // 回引用(回复挂载),可空
+    std::vector<std::string> image_ids;    // 渠道上传 id（渠道层解析后可为空）
+    std::vector<std::string> image_paths;  // Gateway 解析后的本地绝对路径
 };
 
 /// 会话级上下文(WebGateway 维护,渠道回发时使用)

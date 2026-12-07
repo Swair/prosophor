@@ -257,6 +257,8 @@ static void BuildMessagePrompt(std::vector<common_chat_msg>& out,
                 cm.content      = b.content;
                 cm.role         = "tool";
                 has_structured = true;
+            } else if (b.type == "image") {
+                LOG_DEBUG("[local] image content dropped: llamacpp has no mtmd vision path");
             }
         }
         if (!cm.empty() || has_structured) {

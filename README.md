@@ -27,8 +27,8 @@
 - [LLM Provider System & Model Switching](#llm-provider-system--model-switching)
 - [Tool System](#tool-system)
 - [Configuration Guide](#configuration-guide)
-- [MCP Protocol](#mcp-protocol)
 - [SDL Desktop Pet UI](#sdl-desktop-pet-ui)
+- [IM Bots (QQ / Feishu)](#im-bots-qq--feishu)
 - [Context Compression & Memory](#context-compression--memory)
 - [Permission Management](#permission-management)
 - [Skill System](#skill-system)
@@ -64,7 +64,7 @@ Prosophor is a **proactive Agentic CLI** built with **native C++17**. It transce
 | **Interaction** | Passive response + Proactive trigger dual mode |
 | **Supported LLMs** | Anthropic (Claude), OpenAI-compatible (DeepSeek, GPT, MiniMax, any), Ollama (local models), llama.cpp (in-process GGUF inference) |
 | **Frontends** | Terminal TUI + SDL Desktop Pet (transparent sprite windows, multi-character, SpeechBubble, TTS voice, voice input) |
-| **Extras** | LSP integration, Cron scheduler, MCP protocol, i18n, Sub-agent delegation, Plan mode |
+| **Extras** | LSP integration, Cron scheduler, IM Bots (QQ / Feishu), i18n, Sub-agent delegation, Plan mode |
 
 ---
 
@@ -94,8 +94,8 @@ Frontend Layer:
   │  │ Tool     │ Session  │ Provider │ Command  │             │
   │  │ Registry │ Manager  │  Router  │ Registry │             │
   │  ├──────────┼──────────┼──────────┼──────────┤             │
-  │  │ Memory   │  LSP     │  MCP     │  Cron    │             │
-  │  │ Manager  │ Manager  │  Client  │Scheduler │             │
+  │  │ Memory   │  LSP     │  Token   │  Cron    │             │
+  │  │ Manager  │ Manager  │ Tracker  │Scheduler │             │
   │  └──────────┴──────────┴──────────┴──────────┘             │
   └────────────────────────────────────────────────────────────┘
 ```
@@ -328,7 +328,6 @@ The request assembler collects from session state: the model (from role, possibl
 | **Shell Execution** | `bash`, `background_run` (long-running shell sessions) |
 | **Search** | `web_search` (Brave/Tavily/DuckDuckGo), `web_fetch` |
 | **Git** | `git_status`, `git_diff`, `git_log`, `git_commit`, `git_add`, `git_branch` |
-| **MCP** | `mcp_list_tools`, `mcp_call_tool`, `mcp_list_resources`, `mcp_read_resource` |
 | **Memory** | `memory_search`, `memory_get` |
 | **Token** | `token_count`, `token_usage` |
 | **Agent** | Sub-agent delegation via `SubagentCoordinator` |
@@ -376,30 +375,6 @@ The `/setup` command automates local model configuration:
 ### Model Auto-Start
 
 When `auto_start: true` is set, the engine automatically starts in-process llama.cpp inference before creating any sessions.
-
----
-
-## MCP Protocol
-
-Prosophor implements a full **Model Context Protocol (MCP)** client for standardized tool/resource/prompt sharing.
-
-### Transports
-
-| Transport | Description |
-|-----------|-------------|
-| **stdio** | Server as subprocess stdin/stdout |
-| **SSE** | Server-Sent Events over HTTP |
-| **WebSocket** | Bidirectional WebSocket |
-
-### MCP Server Management
-
-- `/mcp list` — List connected servers
-- `/mcp add <name> <type> <config>` — Add a server
-- `/mcp remove <name>` — Remove a server
-
-### MCP Client Capabilities
-
-The MCP client can connect to servers (stdio, SSE, or WebSocket), discover tools, call tools, read resources, and retrieve prompts. MCP tools are dynamically registered into the ToolRegistry (using `mcp__{server}__{tool}` naming convention) and exposed to the LLM as native tools.
 
 ---
 
@@ -481,6 +456,46 @@ virtual_sprite/     → SDL 前端：20+ 业务视图 + components/ 可复用组
 ### State-to-Visual Mapping
 
 The agent state observer maps runtime states to visual properties: `THINKING` triggers character thinking animation, `EXECUTING_TOOL` shows a tool execution indicator, `STREAM_CONTENT_TYPING` displays typing animation, and `STATE_ERROR` shows an error state visual.
+
+---
+
+## IM Bots (QQ / Feishu)
+
+The SDL desktop build can host one or more official IM bots (QQ and Feishu). When someone @-mentions a bot in a group, the message goes into that bot's single agent session (role configurable) and the reply is sent back to the group. All groups share the bot's session and memory; every message is tagged with its group and speaker so the model can tell them apart.
+
+### Setup
+
+In the desktop app open **IM → IM Bots**, click **New IM Bot**, expand the collapsed **Parameters** section, choose the **Type** (`QQ` or `Feishu`), fill `App ID` / `App Secret`, pick a `Role`, then enable and **Save**. The bot's chat history is shown on the same page and refreshes while the bot runs.
+
+- **QQ**: register a bot at [q.qq.com](https://q.qq.com), enable the group-chat capability (sandbox is fine), and add it to a test group.
+- **Feishu**: create a custom app at [open.feishu.cn](https://open.feishu.cn), add the **bot** capability, grant `im:message`, `im:message.group_at_msg`, `im:message:send_as_bot`, subscribe to `im.message.receive_v1` via **long connection** (no public callback URL needed), publish a version, then add the bot to a group.
+
+Each bot is stored in `~/.prosophor/im_bots/<id>.json`:
+
+```json
+{
+  "id": "qq-bot",
+  "name": "QQ Bot",
+  "type": "qq",
+  "enabled": true,
+  "app_id": "100xxxxx",
+  "client_secret": "${QQ_BOT_SECRET}",
+  "role": "default",
+  "allowed_groups": []
+}
+```
+
+- `type` is `qq` or `feishu`; Feishu uses the same `app_id` / `client_secret` (App ID / App Secret) fields.
+- `client_secret` supports `${ENV}` references so the secret can live in an environment variable.
+- `allowed_groups` is a whitelist (`group_openid` for QQ, `chat_id` / `oc_xxx` for Feishu); empty means every group the bot has been added to.
+- Requires a libcurl build with WebSocket support (the default desktop build); Feishu uses its WebSocket long connection, so no public IP is needed.
+
+### Behaviour & Limits
+
+- Only group @-mentions are handled; text only (Feishu direct chats are ignored). Each turn produces one complete reply (no token streaming).
+- QQ passive replies must arrive within 5 minutes and are limited to 5 replies per inbound message; overlong answers are truncated.
+- Single-session routing: if two groups message within one turn, the reply goes to the most recent group.
+- Bot workers run inside the SDL process (one WebSocket gateway + outbound queue per bot) and reconnect with exponential backoff.
 
 ---
 
@@ -623,7 +638,7 @@ Built-in cron scheduler with standard 5-field cron expressions, recurring and on
 | `/role` | Switch role | `/roles` | List roles |
 | `/session` | Session management | `/sessions` | List sessions |
 | `/resume` | Resume last session | `/setup` | Auto-configure local model |
-| `/mcp` | MCP servers | `/skills` | List/use skills |
+| `/skills` | List/use skills | `/plugins` | Plugin management |
 | `/cost` | Cost statistics | `/status` | Git status |
 | `/diff` | Show git diff | `/commit` | Git commit |
 | `/tasks` | Task management | `/config` | Edit config |
@@ -632,8 +647,7 @@ Built-in cron scheduler with standard 5-field cron expressions, recurring and on
 | `/memory` | Memory management | `/summary` | Session summary |
 | `/permissions` | Permission settings | `/history` | Session history |
 | `/workspace` | Set/show workspace | `/schedule` | Cron task management |
-| `/plugins` | Plugin management | `/token` | Token usage |
-| `/bye` | Exit | | |
+| `/token` | Token usage | `/bye` | Exit |
 
 ---
 
@@ -770,7 +784,6 @@ cd build && ctest --output-on-failure
 │   │   ├── agents/             # SubagentCoordinator, TaskManager, PlanModeManager
 │   │   ├── config/             # Configuration system
 │   │   ├── managers/           # Session, memory, plugin, permission, trigger, token, skill, background task mgmt
-│   │   ├── mcp/                # MCP protocol client (stdio/SSE/WebSocket)
 │   │   ├── network/            # HTTP client (libcurl), WebSocket client
 │   │   ├── providers/          # LLM providers (Anthropic, OpenAI, Ollama, LlamaCpp), TTS, ASR
 │   │   ├── services/           # LSP, Cron, TTS speaker

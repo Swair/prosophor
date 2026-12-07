@@ -16,6 +16,7 @@
 #include "virtual_sprite/voice_engine.h"
 #include "virtual_sprite/panels/panel_helpers.h"
 
+#include <cctype>
 #include <chrono>
 #include <cstring>
 #include <unordered_map>
@@ -46,6 +47,7 @@ bool ChatWindow::Create(int width, int height) {
     auto chat_panel = std::make_unique<ChatPanel>(0, 0, 100, 100);
     auto input_panel = std::make_unique<media_engine::InputPanel>(0, 0, 100, 100);
     input_panel->SetSendButtonColor(media_engine::Colors::Orange);
+    input_panel->SetUploadDir((ProsophorConfig::BaseDir() / "uploads").string());
     if (submit_cb_) input_panel->SetOnSubmit(submit_cb_);
 
     d_ = std::make_unique<PanelData>();
@@ -62,6 +64,11 @@ bool ChatWindow::Create(int width, int height) {
 
     sidebar_.SetRenderWindow(win);
 
+    media_engine::MediaCore::Instance().RegDropFileHandler(
+        win, [this](media_engine::Window*, const std::string& path) {
+            if (d_ && d_->input_panel) d_->input_panel->AddAttachment(path);
+        });
+
     media_engine::MediaCore::Instance().RegRenderHandler(win, [this]() {
         auto _app = media_engine::ScopedColors(
             media_engine::Color::Slot::WindowBg, media_engine::Colors::MilkyWhite)
@@ -72,7 +79,7 @@ bool ChatWindow::Create(int width, int height) {
         Render();
         if (d_) {
             std::string text = VoiceEngine::GetInstance().PollAsrLatest();
-            if (!text.empty()) d_->input_panel->SetText(text);
+            if (!text.empty()) AppendRecognizedSpeech(text);
         }
     });
 
@@ -84,6 +91,23 @@ bool ChatWindow::Create(int width, int height) {
 void ChatWindow::SetOnSubmit(SubmitCallback cb) {
     submit_cb_ = cb;
     if (d_ && d_->input_panel) d_->input_panel->SetOnSubmit(cb);
+}
+
+void ChatWindow::AddAttachment(const std::string& path) {
+    if (d_ && d_->input_panel) d_->input_panel->AddAttachment(path);
+}
+
+void ChatWindow::AppendRecognizedSpeech(const std::string& text) {
+    if (!d_ || !d_->input_panel || text.empty()) return;
+    std::string merged = d_->input_panel->GetText();
+    if (!merged.empty() &&
+        static_cast<unsigned char>(merged.back()) < 0x80 &&
+        static_cast<unsigned char>(text.front()) < 0x80 &&
+        !std::isspace(static_cast<unsigned char>(merged.back()))) {
+        merged += ' ';
+    }
+    merged += text;
+    d_->input_panel->SetText(merged);
 }
 
 void ChatWindow::SetVisible(bool visible) {
@@ -164,7 +188,7 @@ void ChatWindow::RenderCurrentView(int cont_x, int cont_y, int cont_w, int cont_
         case NavItem::Security:     RenderSecurityView(cont_x, cont_y, cont_w, cont_h); break;
         case NavItem::Skills:       RenderSkillsView(cont_x, cont_y, cont_w, cont_h); break;
         case NavItem::KnowledgeBase: RenderKnowledgeView(cont_x, cont_y, cont_w, cont_h); break;
-        case NavItem::Mcp:          RenderMcpView(cont_x, cont_y, cont_w, cont_h); break;
+        case NavItem::ImBots:       RenderImBotView(cont_x, cont_y, cont_w, cont_h); break;
         case NavItem::PetStore:         RenderPetStoreView(cont_x, cont_y, cont_w, cont_h); break;
         default:                        RenderChatView(cont_x, cont_y, cont_w, cont_h); break;
     }

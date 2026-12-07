@@ -10,6 +10,7 @@
 #include "common/i18n.h"
 #include "prosophor_core/public/agent_engine.h"
 #include "prosophor_core/public/config.h"
+#include "prosophor_core/public/im_bot.h"
 #include "prosophor_core/public/token_tracker.h"
 
 #include "platform/platform.h"
@@ -94,20 +95,21 @@ void VirtualSprite::GlobalInit() {
         prosophor::EnsureDirectory(token_dir.string());
         TokenTracker::GetInstance().SetDailyDir(token_dir.string());
 
-        central_window_.SetOnSubmit([](const std::string& msg) {
-            auto& engine = AgentEngine::GetInstance();
-            std::string sid = SpriteManager::GetInstance().GetFocusedSession();
-            if (sid.empty()) {
-                auto snap = engine.GetFocusedSessionSnapshot();
-                sid = snap ? snap->session_id
-                           : engine.CreateSession(
-                               engine.GetConfig().default_role.empty()
-                                   ? "default"
-                                   : engine.GetConfig().default_role[0], "");
-            }
-            // 异步：同步版本会在 UI 线程跑完整个 AgentCore::Loop，渲染循环停摆
-            engine.SendUserMessageAsync(sid, msg);
-        });
+        central_window_.SetOnSubmit(
+            [](const std::string& msg, const std::vector<std::string>& images) {
+                auto& engine = AgentEngine::GetInstance();
+                std::string sid = SpriteManager::GetInstance().GetFocusedSession();
+                if (sid.empty()) {
+                    auto snap = engine.GetFocusedSessionSnapshot();
+                    sid = snap ? snap->session_id
+                               : engine.CreateSession(
+                                     engine.GetConfig().default_role.empty()
+                                         ? "default"
+                                         : engine.GetConfig().default_role[0], "");
+                }
+                // 异步：同步版本会在 UI 线程跑完整个 AgentCore::Loop，渲染循环停摆
+                engine.SendUserMessageAsync(sid, msg, images);
+            });
 
         LOG_INFO("Central window created (primary)");
     }
@@ -223,6 +225,10 @@ void VirtualSprite::GlobalInit() {
         }
     });
 
+    // ── IM 机器人（QQ 群聊 @）：启动所有 enabled 的 bot ──
+    // 必须在 SetOutputCallback 之后启动（Set 会清空回调列表）。
+    ImBotManager::GetInstance().StartAll();
+
     // ── Check for updates (async, SDL GUI only) ─────────────────
     UpdateChecker::Instance().CheckForUpdate();
 
@@ -231,6 +237,8 @@ void VirtualSprite::GlobalInit() {
 
 void VirtualSprite::Shutdown() {
     LOG_INFO("Shutting down SDL application...");
+    // 先停 IM bot 后台线程，避免回调越过 AgentEngine 生命周期
+    ImBotManager::GetInstance().StopAll();
     // Flush today's token usage one last time on shutdown
     TokenTracker::GetInstance().FlushToday();
     SpriteManager::GetInstance().Clear();

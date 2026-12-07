@@ -1,5 +1,106 @@
 # Changelog
 
+## [Unreleased] — 2026-12-07 多 IM 机器人（QQ / 飞书）+ 移除 MCP + 语音防误触发
+
+本期重点：IM 机器人升级为多实例体系（QQ 官方网关 + 飞书长连接，SDL 管理页热启停）；移除 MCP 客户端、工具与面板；语音管线补第四道防误触闸；输入框编辑态同步与语音结果追加等细节修复。
+
+### IM 机器人（`prosophor_core/services/im_bot*` + `public/im_bot.h` + SDL 管理页）
+- **多实例**：每个 bot 一个 worker，独立配置 `~/.prosophor/im_bots/<id>.json`（id 限 `[a-z0-9_-]`）；启动时扫描全部启用的 bot，保存/删除后 `ReloadAll` 热生效；旧 `settings.json` 的 `qq` 段一次性迁移为 `im_bots/default.json`，之后 `qq` 段不再回写
+- **单会话路由**：每个 bot 持有一个全局群会话（owner=`im_bot_<id>`，`SessionType::kGroup`），所有群共享上下文与记忆；入站文本带「[群尾号/发送者]」前缀便于模型区分来源；角色可配置
+- **QQ**：官方机器人网关（`getAppAccessToken` → `gateway/bot` → WebSocket 心跳 + 指数退避重连）；`GROUP_AT_MESSAGE_CREATE` 群 @ 入站，msg_id 去重（200 条环形缓存）；被动回复携带 `msg_id + msg_seq`（每条入站上限 5 条回复，超长截断）
+- **飞书**：自研最小 protobuf 帧编解码 + WebSocket 长连接（`/callback/ws/endpoint`，无需公网回调）；tenant_access_token 自动刷新；`im.message.receive_v1` 仅处理群/topic @（单聊忽略、忽略其他机器人），清除 `@_user_N` 占位符；入站分片重组（≤32 片 / 1MB / 60s TTL）；发送走 `/im/v1/messages`
+- **出站**：出站队列 + 独立发送线程；终态回复按 UTF-8 安全截断（1500 字节），错误以「⚠」回群；回合完成后 `FlushSession` 落盘
+- **凭据**：`client_secret` 支持 `${ENV}` 引用（Worker 启动时才展开，UI 保存不把明文写回）
+- **SDL 管理页**：侧栏新增「IM 通信 → IM 机器人」分组；新建/编辑/删除 bot（类型 QQ/飞书、App ID/Secret、角色、群白名单），参数区默认折叠；显示运行状态与聊天记录（读 `sessions/<role>/<owner>/*.jsonl`，2s 刷新）；Save/Delete 后自动 `ReloadAll`
+- **构建门禁**：无 WebSocket 能力的形态（NutriBot / libcurl < 7.86）定义 `PROSOPHOR_NO_WS_CLIENT`，配置读写仍可用、运行时为 stub；生命周期接入 `VirtualSprite`（输出回调注册后 `StartAll`，Shutdown 先 `StopAll`）
+
+### 移除 MCP
+- 删除 `mcp/mcp_client.{cc,h}`、`public/mcp.h`、`/mcp` 命令、SDL MCP 面板（`panels/mcp_view.cc`、`NavItem::Mcp`、侧栏项与 i18n 文案）、`mcp_*` 工具与动态注册（`RegisterMcpTools` / `GetRegisteredMcpServers` / `UnregisterMcpServer` / 资源工具）、`kDefaultMcpTimeoutSec`
+- README（中英）同步：MCP 章节替换为 IM Bots 说明，架构图/工具表/命令表去掉 MCP；网页与桌面自动化由内建 `browser_*` / `desktop_*` 工具承担
+
+### 语音与输入框细节
+- **第四道防误触闸**：`VoiceTuning::min_voiced_frames`（SDL 设 6 帧 ≈180ms）过滤点按/环境声触发的短噪声段，修复 SenseVoice 对 90ms 噪声幻觉出「Yeah.」「。」的问题；统计新增 `dropped_low_voiced`
+- **编辑态同步**：`InputText::SetText` 在编辑态下经 `ReloadUserBufAndMoveToEnd` 强制重载并移动光标到末尾（此前外部写入会被 ImGui 编辑态忽略）；同时保证缓冲区 NUL 结尾
+- **语音结果追加**：ASR final 文本改为追加到输入框（智能补空格），不再覆盖已有草稿；语音气泡输入面板同样支持图片附件
+- **TTS 队列查询**：新增 `MediaEngineAudioOutput::QueuedSamples` / `VoiceChannel::QueuedPlaybackSamples`
+
+### 配置
+- browser/desktop 开关收拢到 `tools` 段：写入 `tools.{browser,desktop}`，读取兼容旧顶层 `browser`/`desktop`（保存时自动迁移）；默认值仍整段不写
+
+## [Unreleased] — 2026-12-02 电脑操作全量对齐 openakita + 全端图片输入
+
+本期重点：桌面自动化补齐到 openakita 全量能力（UIA 元素树、batch、拖拽、截图分析/OCR、多显示器、坐标契约修复），随后把用户图片输入接到 TUI/SDL/Web（NutriBot 此前已有）。
+
+### 电脑操作（`prosophor_core/tools/desktop_tools/` + `base/platform/desktop_uia*`）
+- **坐标契约修复**：`SaveCaptureToPng` 回报实际编码尺寸/缩放/`screenshot_id`；截图工具文本给出「桌面坐标 = 区域左上 + 图像坐标 / 缩放」；click/scroll/drag 支持 `coordinate_space="image"`；窗口截图使用 DWM 可见边框，修复缩小图与原始坐标错位导致点不准的问题
+- **采集空间统一**：所有 monitor/window/UIA rect 与鼠标输入统一为虚拟桌面左上=(0,0)；新增 `ListMonitors` / `CaptureMonitor` / `CaptureRegion` / `CaptureWindow`；抓图前隐藏本进程其它可见窗口（目标自身窗口除外）；DPI 首次初始化按需设 PMv2 并输出降级 warning
+- **UIA 平台层**：raw COM（`CUIAutomation8` → `CUIAutomation`），精确条件 + ControlViewWalker 有界递归，元素 rect 转采集空间；`desktop_inspect`（元素树，节点/字符上限）、`desktop_find_element`、元素目标 `desktop_click`、`desktop_wait` 元素等待（UIA 优先、视觉兜底）
+- **新工具**：`desktop_batch`（≤20 步，click/type/hotkey/scroll/wait，单锁、首错中止）、`desktop_drag`、`desktop_click.hold_ms`；`desktop_window` 输出 pid/class/handle 并支持按 handle/pid 操作
+- **截图 analyze / OCR / 视觉定位**：`tools/tool_context` + `core/vision_service` 在工具回合注入视觉回调；`desktop_screenshot analyze=true`、`desktop_ocr`、`find_element method=vision` 均走一次独立 provider->Chat（无工具、无历史、无递归）；模型无视觉能力时给出可操作错误
+- **设置/配置**：模型卡片新增「图像输入（视觉）」勾选（`ModelConfig::SetImageInputEnabled`）；默认模板/legacy 序列化补 `input`；`DesktopConfig` 新增 `exclude_self_window`、`uia_timeout_seconds`
+- **零配置开关**：SDL 基础设置新增「浏览器自动化 / 显示浏览器窗口 / 桌面自动化」三个开关（端口/profile/目录等细节全自动）；新增 `/automation` 命令（TUI/SDL/Web 通用）查看状态并切换 `browser on|off|show|hide`、`desktop on|off`，保存配置并提示重启生效
+- **配置精简（零配置）**：`settings.json` 的 `tools.browser`/`tools.desktop` 段全默认时**整段不写**；只有用户改过的字段才落盘（如禁用桌面 → `"tools":{"desktop":{"enabled":false}}`），端口 9222、目录、1920×1080、超时 5s 等默认值不再出现；缺省字段加载时由默认值补齐
+- 测试：新增 `desktop_coords_test` / `desktop_targets_test` / `desktop_vision_test`，扩展 `desktop_tools_test`/`desktop_integration_test`（真实截图、monitor/window、UIA inspect/find/timeout）
+
+### 全端用户图片输入
+- **Core**：新增异步带图重载（`AgentEngine/AgentSessionManager`）；`PendingInput` 带图时逐条 Loop 保持绑定；异步链补齐 stateless/清图清理；支持纯图片消息（`HasPendingImages` 使空文本不提前返回）；模型无视觉能力时**剥离图片照发文字并写入提示**；`AgentEngine::SessionSupportsImageInput` 供前端门控；`FlushToDisk` 持久化 `images` 数组
+- **二进制工具输出修复**：`read_file` 检测非 UTF-8/NUL 文件直接给出可操作错误（不再把 PNG 当文本返回）；工具结果与用户消息统一 `SanitizeUtf8`（非法字节→U+FFFD，NUL→空格），修复 nlohmann `type_error.316` 导致整轮 `SendUserMessage` 失败
+- **记忆整合 UTF-8 修复**：`BuildExtractionPrompt/BuildSummaryPrompt` 的 500 字节截断改用 `TruncateUtf8`（不切断多字节字符），最终 prompt 再做 `SanitizeUtf8`；修复 `memory_manager` consolidation 的 `type_error.316`（0x0A 被当成续字节）
+- **权限管理死锁修复**：`CheckPermission` 持锁时调用会再次加锁的 `ShouldFallbackToAllow/GetDenialCount/RecordDenial`，在 `default` 模式（无规则/命中 deny 规则）下自死锁；改为锁内直接读写 `denial_counts_`
+- **TUI**：`/image add|list|remove|clear` 附件托盘；粘贴/拖入存在的图片路径自动识别；发送前视觉预检，提示附件未发送；纯图片 Enter 可发
+- **SDL**：`InputPanel` 附件托盘 + 附件/粘贴按钮；`MediaCore` 文件对话框、`SDL_EVENT_DROP_FILE` 拖拽、剪贴板图片读 PNG（Win32 DIB/PNG 剪贴板）；气泡/中央窗口/ASR 提交链路改为带图异步；`ChatPanel` 显示「[图片]」与附件数
+- **Web**：`UploadStore` + `POST/GET /api/uploads`（鉴权、magic bytes、10MB/4 张上限、owner 校验）；WS `send.image_ids`、空文本允许当有图；Gateway 解析上传 id → 本地路径 → `SendUserMessage`；历史 JSONL 图片映射为鉴权 URL；React 输入框支持选择/粘贴/拖拽/预览/移除，消息气泡显示缩略图
+- 测试：`chat_image_flow_test`（纯图片预处理、JSONL images）；Web 服务冒烟（health/static/上传路由 401）
+
+## [Unreleased] — 2026-12-01 桌面自动化工具（截图 + 鼠标键盘 + 视觉回传）
+
+本期重点：参考 openakita `tools/desktop` 的工具面，新增 Windows 桌面自动化——agent 可按需截屏查看桌面、坐标点击、输入文本、组合键、滚动、窗口管理。截图通过新增的"工具结果 → image 块"通道进入视觉模型上下文（Anthropic/OpenAI/Ollama/AidGen 全支持）。
+
+### 桌面工具（`prosophor_core/tools/desktop_tools/`，仅 Windows 注册）
+- `desktop_screenshot`：全屏或指定窗口截图（标题模糊匹配），默认存 `~/Desktop/desktop_screenshot_<ts>.png`（无桌面目录回落 `~/.prosophor/desktop/screenshots`），自动缩到 ≤1920×1080，截图经工具结果附带 image 块
+- `desktop_click`（`target:"x,y"` + 左/右/中键 + 双击）、`desktop_type`（`clear_first` 先 Ctrl+A；Unicode 直输不碰剪贴板）、`desktop_hotkey`（openakita 同款别名表，如 `["ctrl","c"]`）、`desktop_scroll`（up/down/left/right）、`desktop_window`（list/switch/minimize/maximize/restore/close）、`desktop_wait`（等待窗口出现）
+- `desktop_keys`：按键别名归一与组合键解析（纯函数，可单测）
+- 桌面操作经静态互斥串行化；不做后台持续监控，是否调用由 agent 决定
+
+### 平台层（`base/platform/desktop_capture*`）
+- Win32 实现：GDI `BitBlt` 虚拟桌面抓图（截屏时临时隐藏自身控制台）、GDI+ PNG 编码（等比缩放）、`SendInput` 鼠标绝对坐标/Unicode 键盘/组合键、`EnumWindows` 窗口枚举与激活/最小化/最大化/还原/关闭
+- 坐标约定：截图像素空间（全屏截图左上角 = (0,0)），与 SendInput 同一坐标系，DPI 自洽；非 Windows 平台为空实现（`IsSupported()=false`，不注册工具）
+- CMake：WIN32 链接 `gdiplus ole32`
+
+### 工具结果视觉回传
+- `ToolRegistry::AttachImageToToolResult` / `TakePendingToolImages`：线程内暂存截图路径，`AgentCore::ExecuteToolCalls` 在工具结果消息中追加 image 块
+- 能力门控：仅 `provider->HasVisionConfig()`（AidGen）或模型配置声明 `"input": ["text","image"]` 时注入；纯文本模型截图只落盘不破坏轮次
+- 注入前 `ClearHistoryImages()`：上下文只保留最新一轮截图（沿用 NutriBot"图片只服务当轮"策略）
+- `browser_screenshot` 同理接入（浏览器截图也对视觉模型可见）
+- providers：新增 `providers/llm/image_utils`（ReadImageBase64/ImageMediaType/ReadImageDataUrl）；Anthropic 改用共享实现；OpenAI 补 `image_url` data URL 序列化；Ollama 补 `images[]` base64 数组
+
+### 配置
+- 新增 `desktop` 段：`enabled`（默认开，仅 Windows 生效）、`screenshot_dir`、`max_image_width/max_image_height`（默认 1920×1080）
+- 模型条目新增 `"input"` 模态声明（默认 `["text"]`），`ToJson` 完整回写（设置面板保存不丢）
+
+## [Unreleased] — 2026-12-01 内建浏览器自动化（CDP，不依赖 MCP）
+
+本期重点：core 新增 `browser_*` 工具族——直连本机 Chrome/Edge 的 DevTools 协议（CDP over WebSocket），让 agent 能打开网页、读取渲染后内容、点击/输入/滚动/执行 JS/截图。不依赖 MCP、Node 或 Playwright；TUI/SDL/Web 三形态共享同一套工具。
+
+### 内建浏览器工具（`prosophor_core/tools/browser_tools/`）
+- **BrowserSession**：进程级单例；首次调用 attach 已存在的 `127.0.0.1:<port>` 调试端口，否则以独立 profile（`~/.prosophor/browser/profile`）拉起 Chrome/Edge；默认有界面窗口，`browser.visible=false` 切无头（`--headless=new`，失败回退 `--headless`）
+- **工具集**（10 个）：`browser_open` / `browser_navigate` / `browser_get_content` / `browser_click` / `browser_type` / `browser_scroll` / `browser_wait` / `browser_execute_js` / `browser_screenshot` / `browser_close`
+- CDP 传输：不发 `Page.enable`（零事件洪泛），按请求 id 匹配响应；WS 分片自动拼接（含截图等 MB 级消息）；导航等待用文档标记 + `readyState` 轮询 + `chrome-error://` 识别；点击走真实鼠标事件（`Input.dispatchMouseEvent`），输入优先 `Input.insertText` 并回退 JS 注入（native setter + input/change 事件）
+- 断连保护：浏览器被用户关闭后，非 open 工具返回明确错误，需再次 `browser_open` 恢复；attach 到的外部浏览器 `browser_close` 只断连接、不关进程
+- 配置新增 `browser` 段：`enabled` / `visible` / `port` / `executable` / `profile_dir` / `screenshot_dir` / `max_content_length`（`ToJson` 完整回写，设置面板保存不丢段）
+
+### 传输层加固
+- `WebSocketClient::Connect` 新增 `no_proxy` 参数并强制 `CURLOPT_NOPROXY`：本地 CDP 流量不再被系统代理劫持；大消息按 16KB 分片发送（`CURLWS_CONT`），`CURLE_AGAIN` 重试
+- `HttpRequest` 新增 `no_proxy` 字段；`Base64Decode` 补入 `common/crypto_utils.h`
+- 修复 `Platform::LaunchProcess`（Windows）向上查找 `mingw64/bin` 时的死循环：到达盘符根后 `parent_path()` 返回自身，`has_parent_path()` 恒真导致 100% CPU 空转（浏览器拉起是首个实际使用者）
+
+### 构建
+- 能力探测集中到根 `CMakeLists.txt`：`PROSOPHOR_CURL_HAS_WS` / `PROSOPHOR_BROWSER_TOOLS_AVAILABLE` 一次自动判定（libcurl >= 7.86 + 非 NutriBot），下游只消费结论，不接受手工入参
+- `main_src/CMakeLists.txt`：websocket_client 不再为 TUI（`PROSOPHOR_AICODING`）裁剪（浏览器工具需要）；NutriBot 与低版本 libcurl 剔除浏览器 session/tools 并定义 `PROSOPHOR_NO_BROWSER_TOOLS`；edge-tts 裁剪逻辑不变
+- 新增 `PROSOPHOR_BUILD_TESTS`（默认 OFF）：tests/ 单测接入根构建；按形态自动排除 edge-tts / llama / 浏览器依赖用例
+- `Makefile`：`build_web` 补传 `-DPROSOPHOR_WEB=ON`（此前实际不会构建 `prosophor_web`）
+- 修复 `tests/benchmark/curl_stress_test.cc` 陈旧 include（`prosophor_core/network/` → `network/`）
+
 ## [Unreleased] — 2026-11-07 本地语音（MeloTTS + SenseVoice）+ NutriBot 形态 + 自动更新 + 语音模块下沉
 
 本期重点：语音子系统整体下沉为 `base/voice_interaction`（ASR/TTS/VAD/音频 I/O 统一管线，NutriBot 与 SDL 共用）；Windows SDL 新增 sherpa-onnx 本地语音（MeloTTS + SenseVoice，离线、可选 fp32）；新增 NutriBot（高通 QCS8550）形态；SDL 增加自动更新；构建系统统一目标名并改为能力探测选择 GPU 后端。

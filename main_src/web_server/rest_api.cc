@@ -11,6 +11,7 @@
 #include "web_server/web_channel.h"
 #include "web_server/web_protocol.h"
 #include "web_server/session_history.h"
+#include "web_server/upload_store.h"
 
 namespace prosophor {
 
@@ -62,6 +63,41 @@ void RegisterRestApi(httplib::Server& svr, UserStore& users, GroupStore& groups,
     // shared_ptr 捕获进 lambda(RegisterRestApi 返回后局部对象会销毁,引用悬垂)
     auto history = std::make_shared<SessionHistory>(sessions_dir);
     auto& gateway = WebGateway::GetInstance();
+
+    // ── 图片上传（需认证）──
+    svr.Post("/api/uploads", [&users](const httplib::Request& req,
+                                      httplib::Response& res) {
+        auto user = Authenticate(req, res, users);
+        if (!user) return;
+        if (!req.is_multipart_form_data() || !req.form.has_file("file")) {
+            JsonError(res, 400, "bad_request", "multipart field 'file' required");
+            return;
+        }
+        const auto file = req.form.get_file("file");
+        std::string error;
+        auto id = UploadStore::GetInstance().Save(user->user_id, file.content, error);
+        if (!id) {
+            JsonError(res, 400, "upload_failed", error);
+            return;
+        }
+        nlohmann::json body;
+        body["id"] = *id;
+        body["url"] = "/api/uploads/" + *id;
+        JsonResponse(res, body);
+    });
+
+    svr.Get(R"(/api/uploads/([^/]+))", [&users](const httplib::Request& req,
+                                                httplib::Response& res) {
+        auto user = Authenticate(req, res, users);
+        if (!user) return;
+        const std::string id = req.matches[1].str();
+        auto path = UploadStore::GetInstance().ResolveAny(id);
+        if (!path) {
+            JsonError(res, 404, "not_found", "upload not found");
+            return;
+        }
+        res.set_file_content(*path, UploadStore::MimeForId(id));
+    });
 
     // ── 会话(需认证)──
     // 可见性:私聊 ctx.chat_id == "p2p_{me}";群聊我∈成员
@@ -160,6 +196,17 @@ void RegisterRestApi(httplib::Server& svr, UserStore& users, GroupStore& groups,
                 row = nlohmann::json::parse(m.raw_json);
             } catch (...) {
                 continue;
+            }
+            // JSONL 存的是本地绝对路径；对外只暴露可鉴权读取的上传 id。
+            if (row.contains("images") && row["images"].is_array()) {
+                nlohmann::json ids = nlohmann::json::array();
+                for (const auto& item : row["images"]) {
+                    if (!item.is_string()) continue;
+                    const std::string id =
+                        UploadStore::IdFromPath(item.get<std::string>());
+                    if (!id.empty()) ids.push_back(id);
+                }
+                row["images"] = std::move(ids);
             }
             arr.push_back(row);
         }

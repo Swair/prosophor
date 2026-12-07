@@ -23,6 +23,7 @@ struct SkillEntryConfig;
 struct SkillsLoadConfig;
 struct SkillsConfig;
 struct SecurityConfig;
+struct BrowserConfig;
 struct ProsophorConfig;
 
 /// Cost information for a model
@@ -60,6 +61,8 @@ struct ModelConfig {
     std::string reasoning_effort = "medium";
     bool use_tools = true;
     bool enable_streaming = true;  // Whether to use streaming for responses
+    // 模型输入模态（"text" / "image"）；含 "image" 才允许把工具截图注入上下文
+    std::vector<std::string> input = {"text"};
 
     // Auto-compaction
     bool auto_compact = true;
@@ -69,6 +72,11 @@ struct ModelConfig {
 
     static ModelConfig FromJson(const nlohmann::json& json);
     int DynamicMaxIterations() const;
+
+    /// 模型条目是否声明了图像输入（input 含 "image"）。
+    bool SupportsImageInput() const;
+    /// 设置视觉声明：true = 保证 text+image；false = 移除 image（保留 text）。
+    void SetImageInputEnabled(bool enabled);
 };
 
 /// Configuration for a single provider entry (each array item keeps its own api_key/base_url)
@@ -314,6 +322,45 @@ struct WebConfig {
     static WebConfig FromJson(const nlohmann::json& json);
 };
 
+/// 官方 QQ 机器人（q.qq.com 开放平台，群聊 @ 文字回复）。
+/// 运行在桌面端进程内；凭据支持 ${QQ_BOT_SECRET} 环境变量引用。
+struct QqBotConfig {
+    bool enabled = false;
+    std::string app_id;
+    std::string client_secret;
+    std::string role = "default";              // 空 = default_role[0]
+    std::vector<std::string> allowed_groups;   // group_openid 白名单；空 = 不限
+
+    static QqBotConfig FromJson(const nlohmann::json& json);
+};
+
+/// 内建浏览器自动化（CDP，直连本机 Chrome/Edge）。
+/// enabled=false 时 browser_* 工具不注册；首次调用 browser_open 才会拉起浏览器。
+struct BrowserConfig {
+    bool enabled = true;              // 总开关：关则绝不注册 browser_* 工具
+    bool visible = true;              // 默认有界面窗口（false = --headless=new）
+    int port = 9222;                  // 调试端口（先探测复用，再自行拉起）
+    std::string executable;           // 空 = 自动探测 Chrome → Edge
+    std::string profile_dir;          // 空 = <BaseDir>/browser/profile
+    std::string screenshot_dir;       // 空 = <BaseDir>/browser/screenshots
+    int max_content_length = 12000;   // browser_get_content 默认截断长度
+
+    static BrowserConfig FromJson(const nlohmann::json& json);
+};
+
+/// 桌面自动化（屏幕截图 + 鼠标键盘；参考 openakita tools/desktop 的工具面）。
+/// enabled=false 时 desktop_* 工具不注册；是否使用由 agent 决定。
+struct DesktopConfig {
+    bool enabled = true;            // 总开关（仅 Windows 生效）
+    std::string screenshot_dir;     // 空 = ~/Desktop（不存在则 <BaseDir>/desktop/screenshots）
+    int max_image_width = 1920;     // 截图/视觉回传的最大宽度（等比缩小）
+    int max_image_height = 1080;    // 最大高度
+    bool exclude_self_window = true;  // 截图前隐藏本应用窗口
+    int uia_timeout_seconds = 5;      // 单次 UIA 查询的兜底超时
+
+    static DesktopConfig FromJson(const nlohmann::json& json);
+};
+
 /// Configuration for active triggers (plugins under ~/.prosophor/active)
 struct ActiveTriggerConfig {
     std::string role;   // 缺省角色；空 = default_role[0]，插件 trigger_mode.cfg 可覆盖
@@ -348,6 +395,9 @@ struct ProsophorConfig {
     NutribotConfig nutribot;
     RobotControlConfig robot;
     WebConfig web;
+    QqBotConfig qq;
+    BrowserConfig browser;
+    DesktopConfig desktop;
     ActiveTriggerConfig active_trigger;
     std::vector<LlamacppModelConfig> llamacpp_models;
 
@@ -359,6 +409,10 @@ struct ProsophorConfig {
 
     /// Get provider config
     const LlmProviderConfig& GetProvider(const std::string& name = "anthropic") const;
+
+    /// 模型是否声明支持图像输入（input 含 "image"）：工具截图仅在支持时注入上下文。
+    bool ModelSupportsImageInput(const std::string& provider_name,
+                                 const std::string& model) const;
 
     /// Load config from file
     static ProsophorConfig FromJson(const nlohmann::json& json);

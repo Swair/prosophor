@@ -28,8 +28,8 @@ enum class NavItem {
     Security,
     Skills,
     KnowledgeBase,
-    Mcp,
     PetStore,
+    ImBots,
     About,
     ActiveTriggers
 };
@@ -39,6 +39,7 @@ enum class SidebarGroup {
     Monitor,
     Agents,
     Store,
+    Im,
     Settings
 };
 

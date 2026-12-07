@@ -1,11 +1,22 @@
 #include "media_core.h"
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_dialog.h>
 #include <SDL3_image/SDL_image.h>
 #include <SDL3_ttf/SDL_ttf.h>
-#include <unordered_map>
+#include <chrono>
+#include <cstdint>
+#include <cstdlib>
 #include <fstream>
+#include <mutex>
+#include <thread>
+#include <unordered_map>
+#include <vector>
 #include "sdl_common.h"
 #include "imgui.h"
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 
 namespace media_engine {
 
@@ -361,6 +372,135 @@ void MediaCore::RegRenderHandler(Window* window, RenderHandler handler) {
     }
 }
 
+void MediaCore::RegDropFileHandler(Window* window, DropFileHandler handler) {
+    if (window) {
+        drop_file_handlers_[window].push_back(std::move(handler));
+    }
+}
+
+void MediaCore::ShowOpenImageDialog(const std::vector<std::string>& extensions,
+                                    FileDialogCallback callback) {
+    struct DialogContext {
+        std::string pattern;
+        SDL_DialogFileFilter filter;
+        FileDialogCallback callback;
+    };
+    auto* context = new DialogContext;
+    for (const auto& extension : extensions) {
+        if (!context->pattern.empty()) context->pattern += ';';
+        context->pattern += extension;
+    }
+    if (context->pattern.empty()) context->pattern = "*";
+    context->filter = {"Images", context->pattern.c_str()};
+    context->callback = std::move(callback);
+
+    SDL_Window* parent = primary_window_ ? primary_window_->GetSDLWindow() : nullptr;
+    SDL_ShowOpenFileDialog(
+        [](void* userdata, const char* const* filelist, int /*filter*/) {
+            auto* dialog = static_cast<DialogContext*>(userdata);
+            PendingDialogResult result;
+            result.callback = std::move(dialog->callback);
+            if (filelist) {
+                for (int i = 0; filelist[i] != nullptr; ++i) {
+                    result.files.emplace_back(filelist[i]);
+                }
+            }
+            auto& core = MediaCore::Instance();
+            {
+                std::lock_guard<std::mutex> lock(core.dialog_mutex_);
+                core.pending_dialog_results_.push_back(std::move(result));
+            }
+            delete dialog;
+        },
+        context, parent, &context->filter, 1, nullptr, true);
+}
+
+bool MediaCore::ReadClipboardImageToPng(const std::string& out_path) {
+#if defined(_WIN32)
+    if (out_path.empty()) return false;
+
+    bool opened = false;
+    for (int attempt = 0; attempt < 3 && !opened; ++attempt) {
+        opened = OpenClipboard(nullptr) != FALSE;
+        if (!opened) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    if (!opened) return false;
+
+    bool saved = false;
+
+    // 1) 浏览器/部分应用提供原生 PNG 剪贴板格式：直接落盘。
+    const UINT png_format = RegisterClipboardFormatW(L"PNG");
+    if (png_format != 0 && IsClipboardFormatAvailable(png_format)) {
+        HANDLE handle = GetClipboardData(png_format);
+        if (handle) {
+            const void* data = GlobalLock(handle);
+            const SIZE_T size = GlobalSize(handle);
+            if (data && size > 8) {
+                std::ofstream out(out_path, std::ios::binary);
+                out.write(static_cast<const char*>(data),
+                          static_cast<std::streamsize>(size));
+                saved = out.good();
+            }
+            if (data) GlobalUnlock(handle);
+        }
+    }
+
+    // 2) 回退 CF_DIBV5/CF_DIB：解析 24/32 位 DIB，转 top-down XRGB 后存 PNG。
+    if (!saved) {
+        HANDLE handle = GetClipboardData(CF_DIBV5);
+        if (!handle) handle = GetClipboardData(CF_DIB);
+        if (handle) {
+            auto* header = static_cast<BITMAPINFOHEADER*>(GlobalLock(handle));
+            if (header) {
+                const int width = header->biWidth;
+                const int height = std::abs(header->biHeight);
+                const int bpp = header->biBitCount;
+                if (width > 0 && height > 0 && (bpp == 24 || bpp == 32)) {
+                    size_t pixel_offset = header->biSize;
+                    if (header->biCompression == BI_BITFIELDS &&
+                        header->biSize == sizeof(BITMAPINFOHEADER)) {
+                        pixel_offset += 12;  // 三个颜色掩码
+                    }
+                    const size_t src_stride =
+                        ((static_cast<size_t>(width) * bpp + 31) / 32) * 4;
+                    if (GlobalSize(handle) >= pixel_offset + src_stride * height) {
+                        SDL_Surface* surface = SDL_CreateSurface(
+                            width, height, SDL_PIXELFORMAT_XRGB8888);
+                        if (surface) {
+                            auto* dst = static_cast<uint8_t*>(surface->pixels);
+                            const auto* src =
+                                reinterpret_cast<const uint8_t*>(header) + pixel_offset;
+                            const bool bottom_up = header->biHeight > 0;
+                            const int bytes_per_pixel = bpp / 8;
+                            for (int row = 0; row < height; ++row) {
+                                const int src_row = bottom_up ? (height - 1 - row) : row;
+                                const uint8_t* src_line = src + src_row * src_stride;
+                                uint8_t* dst_line = dst + row * surface->pitch;
+                                for (int x = 0; x < width; ++x) {
+                                    dst_line[x * 4 + 0] = src_line[x * bytes_per_pixel + 0];
+                                    dst_line[x * 4 + 1] = src_line[x * bytes_per_pixel + 1];
+                                    dst_line[x * 4 + 2] = src_line[x * bytes_per_pixel + 2];
+                                    dst_line[x * 4 + 3] = 255;
+                                }
+                            }
+                            saved = IMG_SavePNG(surface, out_path.c_str()) == 0;
+                            SDL_DestroySurface(surface);
+                        }
+                    }
+                }
+                GlobalUnlock(handle);
+            }
+        }
+    }
+
+    CloseClipboard();
+    return saved;
+#else
+    (void)out_path;
+    return false;
+#endif
+}
+
 void MediaCore::EventProcess() {
     std::vector<EventType> event_list{};
     SDL_Event event;
@@ -437,6 +577,19 @@ void MediaCore::EventProcess() {
             case SDL_EVENT_QUIT:
                 Quit();
                 break;
+            case SDL_EVENT_DROP_FILE: {
+                auto* target = find_win(event.drop.windowID);
+                if (target && event.drop.data) {
+                    const std::string path(event.drop.data);
+                    auto it = drop_file_handlers_.find(target);
+                    if (it != drop_file_handlers_.end()) {
+                        for (const auto& handler : it->second) {
+                            handler(target, path);
+                        }
+                    }
+                }
+                continue;
+            }
             case SDL_EVENT_WINDOW_RESIZED: {
                 auto* src = find_win(event.window.windowID);
                 if (src) {
@@ -460,6 +613,16 @@ void MediaCore::EventProcess() {
 }
 
 void MediaCore::Update() {
+    // 文件对话框回调可能来自其他线程；在 UI 线程统一派发。
+    std::vector<PendingDialogResult> dialog_results;
+    {
+        std::lock_guard<std::mutex> lock(dialog_mutex_);
+        dialog_results.swap(pending_dialog_results_);
+    }
+    for (auto& result : dialog_results) {
+        if (result.callback) result.callback(std::move(result.files));
+    }
+
     for (const auto& handler : update_handlers_list_) {
         handler();
     }

@@ -15,7 +15,7 @@
 | `time_wrapper.h` | `SystemClock`（挂钟）和 `SteadyClock`（单调） | 自由函数（无状态） |
 | `input_event.h` | 统一 `InputEvent` 变体和 `InputSource` 枚举 | 数据结构（无状态） |
 | `string_utils.h` | 字符串处理（大小写 / UTF-8 校验） | 自由函数（无状态） |
-| `constants.h` | 默认 LLM/工具/MCP/HTTP 设置 | 常量（无状态） |
+| `constants.h` | 默认 LLM/工具/HTTP 设置 | 常量（无状态） |
 
 ## 模块组织
 

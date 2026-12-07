@@ -16,6 +16,7 @@
 #include "web_server/web_channel.h"
 #include "web_server/group_store.h"
 #include "web_server/rest_api.h"
+#include "web_server/upload_store.h"
 #include "web_server/user_store.h"
 #include "web_server/ws_handler.h"
 
@@ -53,6 +54,7 @@ WebServerApp::WebServerApp(const WebConfig& config)
     groups_ = std::make_unique<GroupStore>(data_dir);
     users_->Load();
     groups_->Load();
+    UploadStore::GetInstance().Initialize(data_dir);
 }
 
 std::string WebServerApp::ResolveDataDir() const {
