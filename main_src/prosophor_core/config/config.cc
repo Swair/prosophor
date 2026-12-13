@@ -631,6 +631,7 @@ ProsophorConfig ProsophorConfig::FromJson(const nlohmann::json& json) {
     config.sprite_assets_dir = ExpandHome(expanded.value("sprite_assets_dir", "~/.prosophor/assets"));
     config.workspace_path = ExpandHome(expanded.value("workspace_path", ""));
     config.font_scale = expanded.value("font_scale", ProsophorConfig::kFontScaleLarge);
+    config.ui_theme = expanded.value("ui_theme", "modern");
 
     if (expanded.contains("llm_providers") && expanded["llm_providers"].is_object()) {
         for (const auto& [key, value] : expanded["llm_providers"].items()) {
@@ -1043,6 +1044,7 @@ nlohmann::ordered_json ProsophorConfig::ToJson() const {
     json["sprite_assets_dir"] = sprite_assets_dir;
     json["workspace_path"] = workspace_path;
     json["font_scale"] = font_scale;
+    json["ui_theme"] = ui_theme;
 
     // Serialize llm_providers in fixed order: anthropic, ollama, openai, llamacpp
     static const char* kProviderOrder[] = {"anthropic", "ollama", "openai", "llamacpp"};

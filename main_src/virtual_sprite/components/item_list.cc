@@ -29,13 +29,13 @@ bool ItemList::Item(const char* id, const char* text, bool selected,
         float cx = x_ + width_ - ck_w;
         float cy = current_y_ + 5.0f * sm_ - scroll_y;
         // Draw checkbox indicator with scroll-adjusted coordinates
-        media_engine::DrawList::RoundRect(cx, cy, ck_w - 4.0f, ck_w - 4.0f, 3.0f,
-            disabled ? media_engine::Colors::Gray86 : media_engine::Colors::White);
-        media_engine::DrawList::RoundRectOutline(cx, cy, ck_w - 4.0f, ck_w - 4.0f, 3.0f,
-            disabled ? media_engine::Colors::Gray70 : media_engine::Colors::Gray55, 1.0f);
+        media_engine::DrawList::RoundRect(cx, cy, ck_w - 4.0f, ck_w - 4.0f, 4.0f,
+            disabled ? media_engine::Colors::PaperMuted : media_engine::Colors::SurfaceCard);
+        media_engine::DrawList::RoundRectOutline(cx, cy, ck_w - 4.0f, ck_w - 4.0f, 4.0f,
+            disabled ? media_engine::Colors::InkMuted : media_engine::Colors::PaperBorder, 1.0f);
         if (*checked) {
             media_engine::DrawList::Text(cx + 2.0f, cy + 1.0f,
-                disabled ? media_engine::Colors::Gray55 : media_engine::Colors::OrangeDeep,
+                disabled ? media_engine::Colors::InkMuted : media_engine::Colors::Accent,
                 "\u2713");
         }
         // Click toggle on the checkbox area (disabled = no interaction)

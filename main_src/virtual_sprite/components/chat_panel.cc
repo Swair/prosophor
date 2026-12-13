@@ -28,6 +28,8 @@ void ChatPanel::Render() const {
 
 void ChatPanel::Render(const media_engine::RenderContext& ctx) {
     if (!visible_) return;
+    // 每帧按当前主题刷新面板样式（支持经典/现代即时切换）
+    panel_->SetStyle(media_engine::PanelStyle::ChatPanel());
     // Recurse children (panel_ draws background)
     for (auto* child : children_) {
         child->Render(ctx);
@@ -222,39 +224,51 @@ void ChatPanel::RenderMessage(const std::string& role, const std::string& conten
     float text_h = media_engine::Text::CalcWrappedHeight(content.c_str(), content_w - h_pad * 2.0f) + v_pad * 2.0f;
     float total_h = (index > 0 ? 4.0f * fs : 0) + label_h + text_h + 2.0f * fs;
 
-    // Choose background color by role
-    media_engine::Color bg_color = user_bg_color_;
+    // Choose background color by role（未显式覆盖时跟随主题）
+    media_engine::Color bg_color = user_bg_overridden_
+        ? user_bg_color_ : media_engine::Colors::UserBubble;
     if (role == "assistant") {
-        bg_color = assistant_bg_color_;
+        bg_color = assistant_bg_overridden_
+            ? assistant_bg_color_ : media_engine::Colors::AssistantBubble;
     } else if (role == "thinking") {
-        bg_color = media_engine::Colors::Gray20a;
+        bg_color = media_engine::Colors::ThinkingBubble;
     }
 
     float start_x, start_y;
     media_engine::Layout::GetCursorScreenPos(&start_x, &start_y);
-    media_engine::DrawList::RoundRect(start_x, start_y - 2.0f * fs, content_w, total_h, 6.0f * fs, bg_color);
+    float msg_radius = media_engine::Theme::MessageRadius() * fs;
+    if (!media_engine::Theme::IsClassic()) {
+        bool is_user = (role == "user");
+        media_engine::DrawList::SoftShadow(start_x, start_y + 1.0f, content_w, total_h,
+            msg_radius,
+            is_user ? media_engine::Color{59, 123, 255, 46}
+                    : media_engine::Color{15, 23, 42, 36},
+            is_user ? 6.0f : 5.0f, 3);
+    }
+    media_engine::DrawList::RoundRect(start_x, start_y - 2.0f * fs, content_w, total_h,
+        msg_radius, bg_color);
 
-    // Light theme (cream background):
-    //   user     → black (text) / dark gray (label)
-    //   thinking → black (text) / medium gray (label)
-    //   assistant→ black (text) / dark green (label)
-    //   tool     → black (text) / teal (label)
-    //   error    → dark red
-    media_engine::Color role_color = media_engine::Colors::Gray40;
-    media_engine::Color text_color = media_engine::Colors::Black;
+    // 现代浅色主题:
+    //   user     → 主文字 / 次级文字标签
+    //   thinking → 主文字 / 弱文字标签
+    //   assistant→ 主文字 / 绿色标签
+    //   tool     → 主文字 / 蓝色标签
+    //   error    → 深红
+    media_engine::Color role_color = media_engine::Colors::InkSoft;
+    media_engine::Color text_color = media_engine::Colors::Ink;
 
     if (role == "thinking") {
-        role_color = media_engine::Colors::Gray55;
-        text_color = media_engine::Colors::Black;
+        role_color = media_engine::Colors::InkMuted;
+        text_color = media_engine::Colors::InkSoft;
     } else if (role == "assistant") {
-        role_color = media_engine::Colors::GreenLeafDark;
-        text_color = media_engine::Colors::Black;
+        role_color = media_engine::Colors::SuccessInk;
+        text_color = media_engine::Colors::Ink;
     } else if (role == "tool" || role == "function") {
-        role_color = media_engine::Colors::Teal;
-        text_color = media_engine::Colors::Black;
+        role_color = media_engine::Colors::InfoInk;
+        text_color = media_engine::Colors::Ink;
     } else if (role == "error") {
-        role_color = media_engine::Colors::RedDark;
-        text_color = media_engine::Colors::RedDark;
+        role_color = media_engine::Colors::DangerInk;
+        text_color = media_engine::Colors::DangerInk;
     }
 
     if (!hide_role_labels_) {

@@ -17,7 +17,6 @@ SpeechBubble::SpeechBubble()
     AddChild(input_panel_.get());
     AddChild(chat_panel_.get());
 
-    input_panel_->SetSendButtonColor(media_engine::Colors::Orange);
     input_panel_->SetOnSubmit(
         [this](const std::string& msg, const std::vector<std::string>& images) {
             if (on_submit_) on_submit_(msg, images);
@@ -70,6 +69,15 @@ bool SpeechBubble::HitTestInteractive(int x, int y) const {
 
 void SpeechBubble::Render(const media_engine::RenderContext& ctx) {
     if (!visible_) return;
+
+    // 跟随当前主题（未显式覆盖时）
+    bool classic = media_engine::Theme::IsClassic();
+    if (!bg_overridden_)
+        bg_color_ = classic ? media_engine::Colors::Cream70 : media_engine::Colors::GlassPanel;
+    if (!border_overridden_)
+        border_color_ = classic ? media_engine::Colors::Transparent : media_engine::Colors::GlassBorder;
+    if (!title_overridden_)
+        title_text_color_ = media_engine::Colors::Ink;
 
     int win_w = override_w_;
     int win_h = override_h_;
@@ -168,6 +176,12 @@ void SpeechBubble::DrawBubbleBody(float bubble_width, float bubble_body_h) {
     media_engine::ImGuiWindow::GetPos(&wx, &wy);
     media_engine::DrawList::Panel(wx, wy, bubble_width, bubble_body_h,
                                    bubble_radius_, bg_color_, border_color_, 1.0f);
+    if (!media_engine::Theme::IsClassic() && bubble_radius_ > 0.0f) {
+        // 玻璃边缘：顶部 1px 高光，增强悬浮质感
+        media_engine::DrawList::Line(wx + bubble_radius_, wy + 1.0f,
+            wx + bubble_width - bubble_radius_, wy + 1.0f,
+            media_engine::Color{255, 255, 255, 130}, 1.0f);
+    }
 }
 
 // ── 三角尾巴 ──

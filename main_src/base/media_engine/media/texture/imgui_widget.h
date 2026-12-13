@@ -175,6 +175,18 @@ public:
     static void Panel(float x, float y, float w, float h, float radius,
                       const Color& fill_color, const Color& border_color,
                       float border_thickness = 1.5f);
+    /// 顶部→底部线性渐变矩形（用于氛围背景）
+    static void GradientRect(float x, float y, float w, float h,
+                             const Color& top, const Color& bottom);
+    /// 左→右线性渐变矩形（用于科技感装饰线）
+    static void GradientRectH(float x, float y, float w, float h,
+                              const Color& left, const Color& right);
+    /// 柔和阴影：在 (x,y,w,h) 外围绘制多层低透明度圆角矩形
+    static void SoftShadow(float x, float y, float w, float h, float radius,
+                           const Color& color, float spread = 12.0f, int layers = 6);
+    /// 柔和光晕：多层同心圆，用于背景氛围
+    static void SoftGlow(float cx, float cy, float radius,
+                         const Color& color, int layers = 5);
     static void ResizeGrip(float x, float y, float size,
                            const Color& outer_color, const Color& inner_color);
     static void Text(float x, float y, const Color& color, const char* text);

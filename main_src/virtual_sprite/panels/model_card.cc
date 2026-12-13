@@ -21,7 +21,7 @@ std::string ModelCard::Id(const char* suf) const {
 }
 
 void ModelCard::Render() {
-    static const auto bg = media_engine::Colors::BluePale;
+    const auto bg = media_engine::Colors::BluePale;  // 每帧取色，支持主题切换
     auto& L = I18n::Instance();
     auto _pad = media_engine::ScopedStyleVar::WindowPadding(8.0f * sm_, 4.0f * sm_);
     BorderedContainer container(

@@ -59,7 +59,7 @@ struct LayoutConfig {
     // ════════════════════════════════════════════════════════════════════
     float main_content_top_gap    = 4.0f;  // TopBar 下方的垂直间距
     float panel_inner_pad         = 8.0f;  // 面板容器内部缩进
-    float panel_card_radius       = 6.0f;  // 面板卡片圆角
+    float panel_card_radius       = 10.0f; // 面板卡片圆角
     float panel_btn_area_h        = 30.0f; // 底部按钮区域高度
 
     // ── Panel 内部间距 ──
@@ -80,7 +80,7 @@ struct LayoutConfig {
     float content_pad_y           = 44.0f; // 内容区距顶
     float content_extra_w         = 24.0f; // 内容区宽缩减
     float content_extra_h         = 56.0f; // 内容区高缩减
-    float panel_radius            = 6.0f;  // 面板圆角
+    float panel_radius            = 12.0f; // 面板圆角
     float scroll_pad              = 8.0f;  // 滚动区内缩
     float scroll_w_extra          = 16.0f; // 滚动区宽缩减
     float section_card_pad        = 8.0f;  // SectionCard 内缩
@@ -143,7 +143,7 @@ struct LayoutConfig {
     // 会话面板 (Sessions View)
     // ════════════════════════════════════════════════════════════════════
     float session_card_h          = 72.0f; // 会话卡片高度
-    float session_card_radius     = 8.0f;  // 会话卡片圆角
+    float session_card_radius     = 12.0f; // 会话卡片圆角
     float session_focus_btn_w     = 56.0f; // 聚焦按钮宽度
 
     // ════════════════════════════════════════════════════════════════════
@@ -159,7 +159,7 @@ struct LayoutConfig {
     // ════════════════════════════════════════════════════════════════════
     float bubble_min_width        = 180.0f;// 气泡最小宽度
     float bubble_min_body_height  = 160.0f;// 气泡最小主体高度 (不含尾巴)
-    float bubble_radius           = 10.0f; // 气泡圆角半径
+    float bubble_radius           = 16.0f; // 气泡圆角半径
     float bubble_padding          = 8.0f;  // 内容区四周留白
     float bubble_tail_height      = 12.0f; // 三角尾巴高度
     float bubble_title_height     = 18.0f; // 标题栏高度

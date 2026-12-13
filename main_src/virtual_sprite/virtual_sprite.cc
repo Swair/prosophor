@@ -74,10 +74,19 @@ void VirtualSprite::GlobalInit() {
     media.MediaInit();
     media.SetFPS(60);
 
+    // 应用界面主题（必须在创建窗口之前，让 SetupStyle 使用正确的调色板）
+    {
+        const auto& ui_theme = ProsophorConfig::GetInstance().ui_theme;
+        media_engine::Theme::Set(ui_theme == "classic"
+                                     ? media_engine::UiTheme::Classic
+                                     : media_engine::UiTheme::Modern);
+    }
+
     // ── Create central chat window FIRST (becomes primary window) ──
     {
         int disp_w = 1920, disp_h = 1080;
-        media_engine::MediaCore::GetPrimaryDisplaySize(&disp_w, &disp_h);
+        // 用可用桌面区域（与窗口坐标系一致），避免高 DPI 下 70% 像素尺寸超出屏幕
+        media_engine::MediaCore::GetUsableDisplaySize(&disp_w, &disp_h);
         int win_w = static_cast<int>(disp_w * 0.7f);
         int win_h = static_cast<int>(disp_h * 0.7f);
         central_window_.Create(win_w, win_h);

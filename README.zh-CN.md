@@ -16,11 +16,16 @@
 
 </div>
 
+<p align="center">
+  <img src="docs/images/prosophor-overview.png" alt="Prosophor — 主动式 AI 桌面伙伴" width="100%" />
+</p>
+
 ---
 
 ## 📋 目录
 
 - [概述](#概述)
+- [界面截图](#界面截图)
 - [白皮书：核心架构](#白皮书核心架构)
 - [主动触发架构 — 核心创新](#主动触发架构--核心创新)
 - [角色系统](#角色系统)
@@ -65,6 +70,25 @@ Prosophor 是一个基于 **C++17 原生构建**的主动式 Agentic CLI。它�
 | **支持 LLM** | Anthropic (Claude)、OpenAI 兼容 (DeepSeek/GPT/MiniMax)、Ollama (本地模型)、llama.cpp (进程内 GGUF 推理) |
 | **前端** | 终端 TUI + SDL 桌面精灵（透明精灵窗口、多角色、语音气泡、TTS 语音、语音输入） |
 | **附加功能** | LSP 集成、Cron 调度器、IM 机器人（QQ / 飞书）、国际化、子代理委派、计划模式 |
+
+---
+
+## 界面截图
+
+<p align="center">
+  <img src="docs/images/main-window.png" alt="Prosophor 主界面（现代主题）" width="100%" />
+</p>
+<p align="center">
+  <sub><b>现代（Modern）</b>主题下的主界面：玻璃质感表面、蓝紫氛围光、右侧角色面板、语音输入栏。
+  点击侧边栏底部的 <code>C</code>/<code>M</code> 小按钮可在「经典」与「现代」之间切换。</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/desktop-pet.png" alt="透明桌宠" width="120" />
+</p>
+<p align="center">
+  <sub>透明、置顶的桌面宠物：可拖动，双击呼出对话气泡，可通过托盘菜单管理。</sub>
+</p>
 
 ---
 

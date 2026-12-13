@@ -1,5 +1,42 @@
 # Changelog
 
+## [Unreleased] — 2026-12-13 双主题体系（经典 / 现代玻璃）+ SDL/Web 界面焕新
+
+本期重点：媒体引擎引入运行时主题体系（经典暖色 / 现代浅色玻璃），SDL 侧组件全面改用语义色并支持即时切换；侧栏新增主题按钮并持久化到配置；Web 前端重写为玻璃拟态设计 token，经典主题可完整回退到原版深色；Win11 原生窗口圆角与标题栏配色跟随主题。
+
+### 主题体系（`base/media_engine`）
+- **运行时主题**：新增 `UiTheme`（`Classic` / `Modern`）与 `Theme::Set`；切换时重写 `Colors::*` 调色板并重建所有窗口的 ImGui 样式（`SetupStyle` 每次从默认 `ImGuiStyle()` 重建，避免残留），`ApplyColorOverrides` 保存/恢复各窗口 `FontScaleMain` 与 `ScaleAllSizes`，字号与布局不因切换漂移
+- **现代主题调色板**：石板色文字（`Ink` / `InkSoft` / `InkFaint` / `InkMuted`）、品牌蓝强调（`Accent` / `AccentHover` / `AccentActive` / `AccentDeep` / `AccentSoft` / `AccentMuted` / `AccentFaint`）、语义色（`SuccessInk` / `InfoInk` / `DangerInk` / `WarningInk`）、玻璃表面（`Paper` / `PaperMuted` / `PaperHover` / `PaperBorder` / `GlassPanel` / `GlassBorder` / `SurfaceCard` / `SurfaceField`）与用户/助手/思考气泡色
+- **经典主题**：原版暖米色 + 橙色强调的数值整体迁入 `Theme::Set`；历史颜色名（`Cream*` / `Beige` / `Tan` / `Taupe` / `Peach` / `Orange*` / `Blue*` / `MilkyWhite` / `BluePale` / `GreenPale` / `Gray20a`）由 `constexpr` 改为 `inline` 变量，值随主题切换，兼容现有调用点
+- **主题圆角**：新增 `Theme::CardRadius` / `PanelRadius` / `MessageRadius` / `NavRadius`（经典 6/6/6/4，现代 10/12/10/8）；`LayoutConfig` 增大默认圆角（面板卡片 6→10、面板 6→12、会话卡片 8→12、气泡 10→16）
+- **配置持久化**：`ProsophorConfig::ui_theme`（`classic` | `modern`，默认 `modern`）读写 `settings.json`；应用启动时在创建窗口前应用主题
+- **原生窗口**：新增 `Window::ApplyNativeTheme` / `MediaCore::ApplyNativeThemeToAllWindows`，Windows 下经 DWM 设置 Win11 圆角与标题栏配色（`CaptionBg` / `CaptionText`），仅普通窗口应用（透明/无边框 sprite 与托盘窗口保持纯净），主题切换后重新应用
+
+### 绘制与控件
+- `DrawList` 新增 `GradientRect` / `GradientRectH`（线性渐变）、`SoftShadow`（多层低透明度圆角阴影）、`SoftGlow`（多层同心圆光晕）；`Button` 新增文字色支持（`SetTextColor`）
+- `InputPanel` 现代化：`PaperMuted` 底 + `PaperBorder` 描边 + 12px 圆角 + 柔和阴影 + 顶部高光；发送/附件/粘贴/麦克风按钮按主题着色（发送按钮不再被强制为橙色）；新增 `bg/border/send_color_overridden_` 标记，外部显式设置的颜色不被主题刷新覆盖
+- `UIPanel` / `PanelContainer` / `PanelHelper` / `Card` / `WhiteCard` / `CardBox` / `StatCard` / `ChatPanel` / `SpeechBubble` / `ItemList` 全面改用语义色；现代主题下卡片/面板/消息气泡带柔和阴影与玻璃顶部高光；`ChatPanel::Render` 每帧刷新面板样式，支持即时切换
+- `ChatPanel` 消息配色：用户=用户气泡色、助手=助手气泡色（绿色标签）、思考=思考气泡色、工具=信息蓝、错误=危险红；气泡圆角与阴影随主题
+- `SpeechBubble`：现代主题玻璃浮层（`GlassPanel` + `GlassBorder` + 顶部 1px 高光），标题色 `Ink`；显式外观设置优先级不变
+- `Sidebar`：现代主题渐变玻璃背景 + 顶部蓝紫渐变线、导航项大圆角与指示条柔光、品牌蓝标题/下划线；footer 新增主题切换按钮（`C` / `M`，语言按钮左侧），点击切换并写入配置；修正导航滚动区高度（扣除 footer 完整高度，避免遮挡底栏）
+- `ChatWindow` 主窗口现代背景：浅色纵向渐变 + 右上蓝、左下紫、顶部青三团柔光 + 34px 网格极细点阵；上下文菜单、关于窗口、触发器与用法统计等配色改用语义色
+- `SettingsWindow` / `ModelCard` / `SkillsView` / `KnowledgeView` / `UsageView`（图表背景、网格线、预设按钮、高亮行）token 对齐；模型卡片背景改为每帧取色以支持主题切换
+- `Sprite` 名称标签（`Cream70` 底 / `OrangeDeep` 字）在动画更新中每帧跟随主题；TTS/ASR 面板移除「修改后需重启」提示文案
+
+### 字体与窗口
+- SDL 基础字体优先系统现代 UI 字体（Windows `segoeui.ttf` / `SegUIVar.ttf`、macOS `SFNS.ttf`、Linux Inter），失败回退内嵌 Droid Sans；中文字体顺序改为微软雅黑优先（`msyh.ttc`），再回退黑体/宋体
+- 新增 `MediaCore::GetUsableDisplaySize`（SDL 可用桌面区域），主窗口默认 70% 尺寸与最小尺寸改用可用区域计算；窗口创建后以 SDL 实际尺寸为准并同步布局，修复高 DPI 下窗口超出屏幕
+- 新增 `MediaCore::GetGlobalFontScale`，记录全局字体缩放供样式重建后恢复
+
+### Web 前端（`web/src`）
+- `index.css` 重写为设计 token 体系：深色默认、跟随系统 `prefers-color-scheme` 切换浅色；品牌色、表面层级、玻璃边框/高光、文字、气泡渐变、语义色、环境光晕、圆角、阴影、字体、模糊半径全部 token 化
+- 玻璃拟态视觉：侧栏/顶栏/底栏/登录卡片/模态框 `backdrop-filter` 毛玻璃、环境 radial-gradient 光晕、极细噪点颗粒、胶囊按钮与输入框、消息气泡渐变 + 发光尾巴、在线状态脉冲点、细滚动条、`:focus-visible` 焦点环；消息行与输入区限制 880px 内容列并居中
+- 自适应与可访问性：窄屏折叠侧栏；`prefers-reduced-motion` 关闭动效；无 `backdrop-filter` 支持时回退为不透明表面
+- **经典主题**：`html[data-theme='classic']` 完整覆盖为原版深色扁平风格（原 token 值 + 关闭玻璃/阴影/动效）；侧栏用户区新增 ◐ 主题按钮，切换写入 `localStorage['prosophor-theme']`，`main.tsx` 启动时恢复
+
+### 文档
+- README（中/英）新增 Screenshots 章节：总览图、主界面（现代主题，说明侧栏 C/M 切换）、透明桌宠；目录同步更新
+
 ## [Unreleased] — 2026-12-07 多 IM 机器人（QQ / 飞书）+ 移除 MCP + 语音防误触发
 
 本期重点：IM 机器人升级为多实例体系（QQ 官方网关 + 飞书长连接，SDL 管理页热启停）；移除 MCP 客户端、工具与面板；语音管线补第四道防误触闸；输入框编辑态同步与语音结果追加等细节修复。

@@ -5,6 +5,31 @@
 namespace media_engine {
 
 // ============================================================================
+// 界面主题
+// ============================================================================
+enum class UiTheme {
+    Classic,   // 原版暖米色 / 橙色强调
+    Modern,    // 现代浅色玻璃 / 品牌蓝强调
+};
+
+namespace Theme {
+/// 当前主题（初值由应用层在创建窗口前设置）
+inline UiTheme current = UiTheme::Modern;
+
+inline UiTheme Get() { return current; }
+inline bool IsClassic() { return current == UiTheme::Classic; }
+
+/// 切换主题：更新调色板并刷新所有窗口的 ImGui 样式（定义在 media_core.cc）
+void Set(UiTheme theme);
+
+// 与主题相关的圆角常量
+inline float CardRadius() { return IsClassic() ? 6.0f : 10.0f; }
+inline float PanelRadius() { return IsClassic() ? 6.0f : 12.0f; }
+inline float MessageRadius() { return IsClassic() ? 6.0f : 10.0f; }
+inline float NavRadius() { return IsClassic() ? 4.0f : 8.0f; }
+}  // namespace Theme
+
+// ============================================================================
 // 颜色定义
 // ============================================================================
 struct Color {
@@ -86,20 +111,53 @@ namespace Colors {
     constexpr Color Gray24a{60, 60, 60, 180};
     constexpr Color Gray24b{60, 60, 60, 200};
 
-    // ── 暖白/奶油色系 ──
-    constexpr Color Cream{250, 248, 245, 240};
-    constexpr Color Cream70{250, 248, 245, 178};
-    constexpr Color CreamTranslucent{250, 248, 245, 128};
-    constexpr Color CreamOpaque90{250, 248, 245, 229};
-    constexpr Color CreamLight{240, 238, 235, 255};
-    constexpr Color CreamBorder{200, 195, 190, 255};
-    constexpr Color CreamDark{180, 175, 170, 230};
-    constexpr Color Beige{245, 245, 240, 255};
-    constexpr Color Tan{210, 180, 140, 255};
-    constexpr Color TanDark{160, 120, 80, 255};
-    constexpr Color Taupe{180, 170, 160, 255};
-    constexpr Color TaupeDark{150, 140, 130, 255};
-    constexpr Color Peach{255, 220, 180, 255};
+    // ── 现代主题语义色（石板蓝灰 + 亮蓝强调） ──
+    // 运行时可变：Theme::Set 会按主题重写这些值。
+    inline Color Ink{30, 41, 59, 255};           // 主文字 #1E293B
+    inline Color InkSoft{71, 85, 105, 255};      // 次级文字 #475569
+    inline Color InkFaint{100, 116, 139, 255};   // 弱文字 #64748B
+    inline Color InkMuted{148, 163, 184, 255};   // 占位/禁用 #94A3B8
+    inline Color Accent{47, 107, 240, 255};      // 品牌蓝 #2F6BF0
+    inline Color AccentHover{61, 125, 246, 255};
+    inline Color AccentActive{35, 86, 206, 255};
+    inline Color AccentDeep{30, 64, 175, 255};   // 标题/图标 #1E40AF
+    inline Color AccentSoft{233, 241, 255, 255}; // 选中底 #E9F1FF
+    inline Color AccentMuted{203, 222, 255, 255};
+    inline Color AccentFaint{244, 248, 255, 255};
+    inline Color Paper{250, 251, 254, 255};       // 面板底 #FAFBFE
+    inline Color PaperMuted{242, 246, 252, 255};  // 次表面 #F2F6FC
+    inline Color PaperHover{237, 242, 250, 255};
+    inline Color PaperActive{229, 237, 249, 255};
+    inline Color PaperBorder{226, 232, 242, 255}; // 描边 #E2E8F2
+    inline Color UserBubble{233, 241, 255, 255};
+    inline Color AssistantBubble{244, 247, 252, 255};
+    inline Color ThinkingBubble{238, 242, 248, 255};
+    inline Color SuccessInk{21, 128, 61, 255};
+    inline Color InfoInk{37, 99, 235, 255};
+    inline Color DangerInk{190, 45, 45, 255};
+    inline Color WarningInk{180, 83, 9, 255};
+    inline Color GlassPanel{250, 252, 255, 238};  // 浮动玻璃面板
+    inline Color GlassBorder{226, 232, 242, 180};
+    // 结构表面（随主题）：卡片 / 输入域 / 原生标题栏
+    inline Color SurfaceCard{255, 255, 255, 255};
+    inline Color SurfaceField{255, 255, 255, 255};
+    inline Color CaptionBg{244, 247, 253, 255};
+    inline Color CaptionText{30, 41, 59, 255};
+
+    // ── 暖白/奶油色系（历史名保留，值随主题切换） ──
+    inline Color Cream{250, 251, 254, 240};
+    inline Color Cream70{250, 251, 254, 178};
+    inline Color CreamTranslucent{250, 251, 254, 128};
+    inline Color CreamOpaque90{250, 251, 254, 232};
+    inline Color CreamLight{243, 246, 251, 255};
+    inline Color CreamBorder{226, 232, 242, 255};
+    inline Color CreamDark{203, 213, 225, 230};
+    inline Color Beige{246, 248, 252, 255};
+    inline Color Tan{196, 214, 244, 255};
+    inline Color TanDark{120, 150, 200, 255};
+    inline Color Taupe{165, 178, 198, 255};
+    inline Color TaupeDark{125, 140, 165, 255};
+    inline Color Peach{232, 240, 255, 255};
 
     // ── 红色系 ──
     constexpr Color DarkRed{139, 0, 0, 255};
@@ -119,29 +177,29 @@ namespace Colors {
     constexpr Color GreenLeafDark{50, 150, 50, 255};
     constexpr Color GreenLeafLight{70, 170, 70, 255};
 
-    // ── 蓝色系 ──
+    // ── 蓝色系（按现代品牌蓝重调） ──
     constexpr Color DarkBlue{0, 0, 139, 255};
     constexpr Color LightBlue{173, 216, 230, 255};
     constexpr Color Navy{0, 0, 128, 255};
     constexpr Color Teal{0, 128, 128, 255};
     constexpr Color NavyDark{20, 20, 40, 255};
-    constexpr Color BlueMid{100, 140, 255, 230};
-    constexpr Color BlueSoft{80, 120, 200, 255};
+    inline Color BlueMid{76, 130, 247, 230};
+    inline Color BlueSoft{91, 140, 255, 255};
     constexpr Color BlueRoyal{65, 105, 225, 255};
-    constexpr Color BlueSlate{50, 80, 150, 180};
-    constexpr Color BlueLight{180, 220, 255, 255};
-    constexpr Color BlueLightSoft{210, 240, 255, 210};
-    constexpr Color BlueMedium{60, 100, 180, 255};
-    constexpr Color BlueGray{70, 90, 120, 255};
-    constexpr Color BlueGrayDark{50, 70, 90, 255};
+    inline Color BlueSlate{47, 107, 240, 90};
+    inline Color BlueLight{220, 233, 255, 255};
+    inline Color BlueLightSoft{237, 244, 255, 210};
+    inline Color BlueMedium{61, 111, 232, 255};
+    constexpr Color BlueGray{100, 116, 139, 255};
+    constexpr Color BlueGrayDark{71, 85, 105, 255};
 
-    // ── 黄色/橙色系 ──
-    constexpr Color Orange{255, 165, 0, 255};
-    constexpr Color OrangeLight{255, 225, 195, 255};
-    constexpr Color OrangeLightest{255, 240, 220, 255};
-    constexpr Color OrangePale{255, 248, 238, 255};
-    constexpr Color OrangeWarm{200, 120, 50, 255};
-    constexpr Color OrangeDeep{180, 100, 40, 255};
+    // ── 黄色/橙色系（历史名保留，值随主题切换） ──
+    inline Color Orange{47, 107, 240, 255};       // 现代=品牌蓝，经典=橙
+    inline Color OrangeLight{242, 246, 252, 255};
+    inline Color OrangeLightest{233, 241, 255, 255};
+    inline Color OrangePale{246, 249, 255, 255};
+    inline Color OrangeWarm{76, 130, 247, 255};
+    inline Color OrangeDeep{30, 64, 175, 255};
     constexpr Color Gold{255, 215, 0, 255};
     constexpr Color GoldDark{200, 180, 100, 255};
     constexpr Color GoldLight{255, 235, 185, 200};
@@ -166,7 +224,7 @@ namespace Colors {
     constexpr Color WhiteTranslucent{255, 255, 255, 220};
     constexpr Color White70{255, 255, 255, 178};
     constexpr Color White80{255, 255, 255, 204};
-    constexpr Color MilkyWhite{253, 251, 245, 255};       // 乳白色
+    inline Color MilkyWhite{250, 251, 253, 242};          // 近白（微透，玻璃感）
 
     // ── 科技色系 ──
     constexpr Color CyanLight{100, 200, 255, 255};
@@ -174,9 +232,9 @@ namespace Colors {
     constexpr Color Pink{255, 180, 180, 255};
 
     // ── 聊天消息背景色 ──
-    constexpr Color BluePale{235, 245, 255, 200};
-    constexpr Color GreenPale{235, 245, 235, 200};
-    constexpr Color Gray20a{50, 50, 50, 160};
+    inline Color BluePale{233, 241, 255, 235};   // 用户气泡
+    inline Color GreenPale{244, 247, 252, 255};  // 助手气泡
+    inline Color Gray20a{238, 242, 248, 255};    // 思考气泡
 
     // ── 日志色 ──
     constexpr Color Amber{255, 200, 0, 255};

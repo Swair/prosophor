@@ -22,11 +22,11 @@ struct Button::Impl {
     VoidCallback on_click_;     // 点击回调
     VoidCallback on_hold_start_;
     VoidCallback on_hold_end_;
-    Color bg_color_;            // 背景色 (默认透明=不覆盖)
-    Color hovered_color_;       // 悬停色
-    Color active_color_;        // 按下色
-    Color text_color_;          // 文字色
-    bool was_held_ = false;     // 上一帧的按下状态（用于边缘检测）
+    Color bg_color_;                          // 背景色 (默认透明=不覆盖)
+    Color hovered_color_;                     // 悬停色
+    Color active_color_;                      // 按下色
+    Color text_color_{0, 0, 0, 0};            // 文字色（默认透明=用全局文字色）
+    bool was_held_ = false;                   // 上一帧的按下状态（用于边缘检测）
 };
 
 /**
@@ -54,6 +54,7 @@ bool Button::Render() {
     if (impl_->bg_color_.a > 0)       { Style::PushColor(ImGuiCol_Button, impl_->bg_color_); pushed++; }
     if (impl_->hovered_color_.a > 0)  { Style::PushColor(ImGuiCol_ButtonHovered, impl_->hovered_color_); pushed++; }
     if (impl_->active_color_.a > 0)   { Style::PushColor(ImGuiCol_ButtonActive, impl_->active_color_); pushed++; }
+    if (impl_->text_color_.a > 0)     { Style::PushColor(ImGuiCol_Text, impl_->text_color_); pushed++; }
 
     bool clicked = false;
     if (ImGui::Button(impl_->label_.c_str())) {
@@ -72,6 +73,7 @@ bool Button::RenderHold() {
     if (impl_->bg_color_.a > 0)       { Style::PushColor(ImGuiCol_Button, impl_->bg_color_); pushed++; }
     if (impl_->hovered_color_.a > 0)  { Style::PushColor(ImGuiCol_ButtonHovered, impl_->hovered_color_); pushed++; }
     if (impl_->active_color_.a > 0)   { Style::PushColor(ImGuiCol_ButtonActive, impl_->active_color_); pushed++; }
+    if (impl_->text_color_.a > 0)     { Style::PushColor(ImGuiCol_Text, impl_->text_color_); pushed++; }
 
     ImGui::Button(impl_->label_.c_str());
 
@@ -532,6 +534,52 @@ void DrawList::RoundRect(float x, float y, float w, float h,
                          float radius, const Color& color) {
     ImGui::GetWindowDrawList()->AddRectFilled(
         ImVec2(x, y), ImVec2(x + w, y + h), ColorToRGBA(color), radius);
+}
+
+void DrawList::GradientRect(float x, float y, float w, float h,
+                            const Color& top, const Color& bottom) {
+    ImGui::GetWindowDrawList()->AddRectFilledMultiColor(
+        ImVec2(x, y), ImVec2(x + w, y + h),
+        ColorToRGBA(top), ColorToRGBA(top),
+        ColorToRGBA(bottom), ColorToRGBA(bottom));
+}
+
+void DrawList::GradientRectH(float x, float y, float w, float h,
+                             const Color& left, const Color& right) {
+    ImGui::GetWindowDrawList()->AddRectFilledMultiColor(
+        ImVec2(x, y), ImVec2(x + w, y + h),
+        ColorToRGBA(left), ColorToRGBA(right),
+        ColorToRGBA(right), ColorToRGBA(left));
+}
+
+void DrawList::SoftShadow(float x, float y, float w, float h, float radius,
+                          const Color& color, float spread, int layers) {
+    if (color.a == 0 || layers <= 0) return;
+    auto* dl = ImGui::GetWindowDrawList();
+    Color layer = color;
+    int per_layer = color.a / layers;
+    layer.a = static_cast<uint8_t>(per_layer > 1 ? per_layer : 1);
+    for (int i = layers; i >= 1; --i) {
+        float k = static_cast<float>(i) / static_cast<float>(layers);
+        float grow = spread * k;
+        dl->AddRectFilled(ImVec2(x - grow, y - grow),
+                          ImVec2(x + w + grow, y + h + grow),
+                          ColorToRGBA(layer), radius + grow);
+    }
+}
+
+void DrawList::SoftGlow(float cx, float cy, float radius,
+                        const Color& color, int layers) {
+    if (color.a == 0 || layers <= 0) return;
+    auto* dl = ImGui::GetWindowDrawList();
+    Color layer = color;
+    int per_layer = color.a / layers;
+    layer.a = static_cast<uint8_t>(per_layer > 1 ? per_layer : 1);
+    for (int i = layers; i >= 1; --i) {
+        float k = static_cast<float>(i) / static_cast<float>(layers);
+        dl->AddCircleFilled(ImVec2(cx, cy), radius * k,
+                            ColorToRGBA(layer), 0);
+    }
 }
 
 void DrawList::Selection(float x, float y, float w, float h, float bar_w,

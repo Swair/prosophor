@@ -32,9 +32,9 @@ struct PanelContainer {
     struct Config {
         const char* title = nullptr;                           // 面板标题
         float bottom_btn_h = 0;                                // 底部按钮区域高度
-        Color bg_color{255, 255, 255, 255};                    // 背景色（默认白）
-        Color border_color{236, 224, 204, 255};                // 边框色（CreamBorder）
-        float radius = 6.0f;                                   // 圆角（0 = 直角）
+        Color bg_color{Colors::SurfaceCard};                   // 背景色（随主题）
+        Color border_color{Colors::PaperBorder};               // 边框色（随主题）
+        float radius = Theme::PanelRadius();                   // 圆角（0 = 直角）
 
         // ── 标题 & 分隔线坐标（相对于 cont_x/cont_y）──
         float title_x = 12.0f;

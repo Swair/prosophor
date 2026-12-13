@@ -503,6 +503,10 @@ SpritesheetAction Sprite::GetEffectiveAction() const {
 void Sprite::UpdateAnimation(float delta_time) {
     animation_time_ += delta_time;
 
+    // 名称标签跟随主题（主题切换即时生效）
+    name_label_.SetBackgroundColor(media_engine::Colors::Cream70);
+    name_label_.SetColor(media_engine::Colors::OrangeDeep);
+
     // ── Auto-wander when IDLE-like, not dragging, not hovering ──
     if ((agent_state_ == AgentRuntimeState::IDLE ||
          agent_state_ == AgentRuntimeState::COMPLETE ||

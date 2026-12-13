@@ -35,8 +35,8 @@ void UIRenderer::RenderContextMenu(media_engine::Window* current_win) {
     }
 
     auto _col = media_engine::ScopedColors(media_engine::Color::Slot::PopupBg,
-                                         media_engine::Colors::CreamOpaque90)
-                .Then(media_engine::Color::Slot::Text, media_engine::Colors::Black);
+                                         media_engine::Colors::GlassPanel)
+                .Then(media_engine::Color::Slot::Text, media_engine::Colors::Ink);
     auto _popup = media_engine::ScopedPopupMenu("sprite_context_menu");
     if (!_popup) return;
 

@@ -87,10 +87,13 @@ private:
     /// Filter an assistant message to only text content (exclude thinking blocks)
     static MessageSchema FilterAssistantText(const MessageSchema& msg);
     // -- 外观 --
-    media_engine::Color bg_color_{media_engine::Colors::Cream70};
-    media_engine::Color border_color_{media_engine::Colors::Transparent};
-    media_engine::Color title_text_color_{media_engine::Colors::Black};
+    media_engine::Color bg_color_{media_engine::Colors::GlassPanel};
+    media_engine::Color border_color_{media_engine::Colors::GlassBorder};
+    media_engine::Color title_text_color_{media_engine::Colors::Ink};
     media_engine::Color button_color_{media_engine::Colors::CreamDark};
+    bool bg_overridden_ = false;
+    bool border_overridden_ = false;
+    bool title_overridden_ = false;
     std::string title_text_{"Prosophor"};
 
     // -- 布局（值由 Sprite::Create() 从 LayoutConfig 注入） --
@@ -105,9 +108,9 @@ private:
 
 public:
     // -- 外观 setter --
-    void SetBubbleBackgroundColor(const media_engine::Color& c) { bg_color_ = c; }
-    void SetBubbleBorderColor(const media_engine::Color& c)     { border_color_ = c; }
-    void SetTitleTextColor(const media_engine::Color& c)        { title_text_color_ = c; }
+    void SetBubbleBackgroundColor(const media_engine::Color& c) { bg_color_ = c; bg_overridden_ = true; }
+    void SetBubbleBorderColor(const media_engine::Color& c)     { border_color_ = c; border_overridden_ = true; }
+    void SetTitleTextColor(const media_engine::Color& c)        { title_text_color_ = c; title_overridden_ = true; }
     void SetTitle(const std::string& title)                     { title_text_ = title; }
     void SetAssistantRoleName(const std::string& name)       { if (chat_panel_) chat_panel_->SetAssistantRoleName(name); }
     void SetButtonColor(const media_engine::Color& c)           { button_color_ = c; }

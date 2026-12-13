@@ -16,11 +16,16 @@
 
 </div>
 
+<p align="center">
+  <img src="docs/images/prosophor-overview.png" alt="Prosophor — proactive AI desktop companion" width="100%" />
+</p>
+
 ---
 
 ## 📋 Table of Contents
 
 - [Overview](#overview)
+- [Screenshots](#screenshots)
 - [White Paper: Core Architecture](#white-paper-core-architecture)
 - [Proactive Trigger Architecture — Core Innovation](#proactive-trigger-architecture--core-innovation)
 - [Role System](#role-system)
@@ -65,6 +70,25 @@ Prosophor is a **proactive Agentic CLI** built with **native C++17**. It transce
 | **Supported LLMs** | Anthropic (Claude), OpenAI-compatible (DeepSeek, GPT, MiniMax, any), Ollama (local models), llama.cpp (in-process GGUF inference) |
 | **Frontends** | Terminal TUI + SDL Desktop Pet (transparent sprite windows, multi-character, SpeechBubble, TTS voice, voice input) |
 | **Extras** | LSP integration, Cron scheduler, IM Bots (QQ / Feishu), i18n, Sub-agent delegation, Plan mode |
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/main-window.png" alt="Prosophor main window — Modern theme" width="100%" />
+</p>
+<p align="center">
+  <sub>The main window in the <b>Modern</b> theme: glass surfaces, ambient blue/violet light, role panel and voice-ready input.
+  Use the <code>C</code>/<code>M</code> button at the bottom of the sidebar to switch between <b>Classic</b> and <b>Modern</b>.</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/desktop-pet.png" alt="Transparent desktop pet" width="120" />
+</p>
+<p align="center">
+  <sub>Transparent, always-on-top desktop pets: drag them, double-click for the speech bubble, manage them from the tray.</sub>
+</p>
 
 ---
 

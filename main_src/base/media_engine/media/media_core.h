@@ -150,6 +150,8 @@ class MediaCore {
 
         // 获取/设置窗口尺寸与位置
         static void GetPrimaryDisplaySize(int* w, int *h);
+        // 可用桌面区域（与 SDL 窗口尺寸同一坐标系，用于避免高 DPI 下窗口超出屏幕）
+        static void GetUsableDisplaySize(int* w, int* h);
         void SetWindowSize(int w, int h);
         void GetWindowPosition(int* x, int* y) const;
         void GetGlobalMousePosition(float* x, float* y) const;
@@ -165,11 +167,14 @@ class MediaCore {
         /// Setup unified ImGui light theme (call once per ImGui context)
         static void SetupStyle(bool transparent_bg = false);
         static void SetGlobalFontScale(float scale);
+        static float GetGlobalFontScale();
         static void SetWindowFontScale(Window* window, float scale);
         /// Apply ImGui color overrides from theme data
         /// map: ImGuiCol enum name (e.g. "WindowBg") → RGBA float[4]
         static void ApplyColorOverrides(
             const std::unordered_map<std::string, std::vector<float>>& color_overrides);
+        /// 重新应用原生窗口外观（Win11 圆角/标题栏配色），主题切换后调用
+        static void ApplyNativeThemeToAllWindows();
 
     private:
         MediaCore() = default;
@@ -186,6 +191,7 @@ class MediaCore {
         uint64_t frame_duration_ns_ = 1e9 / FPS_;
         uint64_t last_timestamp_ns_ = 0;
         float delta_s_ = 0;
+        float global_font_scale_ = 1.0f;  // 主题切换重建样式后用于恢复字体缩放
 
         std::vector<EventHandler> event_handler_list_{};
         std::vector<UpdateHandler> update_handlers_list_{};

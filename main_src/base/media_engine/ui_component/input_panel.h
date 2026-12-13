@@ -58,8 +58,8 @@ public:
     void SetVisible(bool visible) { Widget::SetVisible(visible); }
 
     // -- 外观 setter --
-    void SetBackgroundColor(const Color& color) { Widget::SetBackgroundColor(color); }
-    void SetBorderColor(const Color& color)     { border_color_ = color; }
+    void SetBackgroundColor(const Color& color) { Widget::SetBackgroundColor(color); bg_overridden_ = true; }
+    void SetBorderColor(const Color& color)     { border_color_ = color; border_overridden_ = true; }
     void SetBorderWidth(float w)                { border_width_ = w; }
     void SetCornerRadius(float r)               { corner_radius_ = r; }
 
@@ -68,6 +68,8 @@ private:
     void SubmitCurrentInput();
     void OpenAttachDialog();
     void DrainIncomingAttachments();
+    /// 主题切换后刷新未被显式覆盖的颜色（背景/描边/按钮）
+    void ApplyThemeToControls();
 
     std::unique_ptr<InputText> input_text_;
     std::unique_ptr<Button> send_button_;
@@ -77,10 +79,13 @@ private:
     SubmitCallback on_submit_;
     MicToggleCallback on_mic_toggle_;
     bool mic_on_ = false;
-    Color border_color_{Colors::CreamBorder};
+    bool bg_overridden_ = false;
+    bool border_overridden_ = false;
+    bool send_color_overridden_ = false;
+    Color border_color_{Colors::PaperBorder};
     float border_width_ = 1.0f;
-    float padding_ = 8.0f;
-    float corner_radius_ = 0.0f;
+    float padding_ = 10.0f;
+    float corner_radius_ = 12.0f;
     float input_ratio_ = 0.72f;  // 4 个按钮后输入框比例
     std::vector<std::string> attachments_;
     size_t max_attachments_ = 4;

@@ -187,11 +187,11 @@ void MediaCore::LoadSharedChineseFont() {
     if (!shared_font_.data.empty()) return;
     // Try TTF fonts first (more compatible), then TTC
     const char* font_paths[] = {
-        // Windows — TTF before TTC
-        "C:/Windows/Fonts/simhei.ttf",
+        // Windows — 现代中文字形优先（雅黑 UI），再回退黑体/宋体
+        "C:/Windows/Fonts/msyh.ttc",
         "C:/Windows/Fonts/msyh.ttf",
         "C:/Windows/Fonts/msyhbd.ttf",
-        "C:/Windows/Fonts/msyh.ttc",
+        "C:/Windows/Fonts/simhei.ttf",
         "C:/Windows/Fonts/simsun.ttc",
         "C:/Windows/Fonts/simsunb.ttf",
         // Linux — common CJK fonts
@@ -664,6 +664,17 @@ void MediaCore::GetPrimaryDisplaySize(int* w, int* h) {
     if (h) *h = mode->h;
 }
 
+void MediaCore::GetUsableDisplaySize(int* w, int* h) {
+    SDL_Rect bounds{0, 0, 1920, 1080};
+    SDL_DisplayID id = SDL_GetPrimaryDisplay();
+    if (id == 0 || !SDL_GetDisplayUsableBounds(id, &bounds) ||
+        bounds.w <= 0 || bounds.h <= 0) {
+        bounds = {0, 0, 1920, 1080};
+    }
+    if (w) *w = bounds.w;
+    if (h) *h = bounds.h;
+}
+
 void MediaCore::Shutdown() {
     all_windows_.clear();
     primary_window_ = nullptr;
@@ -706,6 +717,12 @@ void MediaCore::DestroyMediaWindow(Window* window) {
     }
 }
 
+void MediaCore::ApplyNativeThemeToAllWindows() {
+    for (auto& win : Instance().all_windows_) {
+        win->ApplyNativeTheme();
+    }
+}
+
 void MediaCore::ApplyColorOverrides(
     const std::unordered_map<std::string, std::vector<float>>& color_overrides)
 {
@@ -714,6 +731,10 @@ void MediaCore::ApplyColorOverrides(
         auto* ctx = win->GetImGuiContext();
         if (!ctx) continue;
         ImGui::SetCurrentContext(ctx);
+
+        // 保存该窗口当前的字体/样式缩放（sprite 等窗口字号较小），重建样式后恢复
+        float font_scale = ImGui::GetStyle().FontScaleMain;
+        if (!(font_scale > 0.0f)) font_scale = 1.0f;
 
         SetupStyle(win->HasTransparentBg());
         auto& style = ImGui::GetStyle();
@@ -749,42 +770,253 @@ void MediaCore::ApplyColorOverrides(
                 }
             }
         }
+
+        // 恢复尺寸缩放与字体缩放（避免主题切换后字号/间距发生变化）
+        style.ScaleAllSizes(font_scale);
+        style.FontScaleMain = font_scale;
     }
     ImGui::SetCurrentContext(saved);
 }
 
 void MediaCore::SetupStyle(bool transparent_bg) {
     auto& style = ImGui::GetStyle();
+    // 每次从默认样式重建，保证主题切换后无残留
+    style = ImGuiStyle();
+
+    auto rgba = [](int r, int g, int b, int a = 255) {
+        return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a / 255.0f);
+    };
+    auto& c = style.Colors;
+
+    if (Theme::IsClassic()) {
+        // ── 经典主题：原版暖白 + 橙色强调 ──
+        ImGui::StyleColorsLight();
+        style.WindowRounding = 0.0f;
+        style.FrameRounding = 4.0f;
+        c[ImGuiCol_Text] = rgba(0, 0, 0);
+        c[ImGuiCol_Border] = rgba(128, 128, 128, 128);
+        if (transparent_bg) {
+            c[ImGuiCol_WindowBg] = rgba(0, 0, 0, 0);
+            c[ImGuiCol_PopupBg] = rgba(0, 0, 0, 0);
+            c[ImGuiCol_FrameBg] = rgba(230, 230, 230, 230);
+            c[ImGuiCol_FrameBgHovered] = rgba(217, 217, 217, 230);
+            c[ImGuiCol_FrameBgActive] = rgba(204, 204, 204, 230);
+            c[ImGuiCol_TextSelectedBg] = rgba(77, 128, 204, 128);
+            c[ImGuiCol_Button] = rgba(245, 235, 217, 217);
+            c[ImGuiCol_ButtonHovered] = rgba(255, 199, 128, 242);
+            c[ImGuiCol_ButtonActive] = rgba(235, 173, 102, 255);
+        } else {
+            c[ImGuiCol_WindowBg] = rgba(245, 245, 245);
+            c[ImGuiCol_PopupBg] = rgba(245, 245, 245);
+            c[ImGuiCol_FrameBg] = rgba(255, 255, 255);
+            c[ImGuiCol_FrameBgHovered] = rgba(242, 242, 242);
+            c[ImGuiCol_FrameBgActive] = rgba(230, 230, 230);
+            c[ImGuiCol_TextSelectedBg] = rgba(77, 128, 204, 128);
+            c[ImGuiCol_Button] = rgba(245, 235, 217);
+            c[ImGuiCol_ButtonHovered] = rgba(255, 199, 128);
+            c[ImGuiCol_ButtonActive] = rgba(235, 173, 102);
+        }
+        return;
+    }
+
+    // ── 现代主题：浅色玻璃 + 科技艺术光 ──
     ImGui::StyleColorsLight();
     style.WindowRounding = 0.0f;
-    style.FrameRounding = 4.0f;
-    style.Colors[ImGuiCol_Text] = ImVec4(0.0f, 0.0f, 0.0f, 1.0f);
-    style.Colors[ImGuiCol_Border] = ImVec4(0.5f, 0.5f, 0.5f, 0.5f);
+    style.ChildRounding = 10.0f;
+    style.FrameRounding = 8.0f;
+    style.PopupRounding = 10.0f;
+    style.ScrollbarRounding = 8.0f;
+    style.GrabRounding = 8.0f;
+    style.TabRounding = 8.0f;
+    style.WindowBorderSize = 0.0f;
+    style.ChildBorderSize = 1.0f;
+    style.FrameBorderSize = 0.0f;
+    style.FramePadding = ImVec2(10.0f, 6.0f);
+    style.ItemSpacing = ImVec2(10.0f, 8.0f);
+    style.ScrollbarSize = 8.0f;
+
+    c[ImGuiCol_Text] = rgba(30, 41, 59);
+    c[ImGuiCol_TextDisabled] = rgba(148, 163, 184);
+    c[ImGuiCol_WindowBg] = rgba(250, 251, 254);
+    c[ImGuiCol_ChildBg] = rgba(250, 251, 254, 0);  // 子区透明，面板由组件自绘
+    c[ImGuiCol_PopupBg] = rgba(255, 255, 255, 250);
+    c[ImGuiCol_Border] = rgba(222, 230, 243);
+    c[ImGuiCol_BorderShadow] = rgba(0, 0, 0, 0);
+    c[ImGuiCol_FrameBg] = rgba(242, 246, 252);
+    c[ImGuiCol_FrameBgHovered] = rgba(236, 242, 251);
+    c[ImGuiCol_FrameBgActive] = rgba(228, 236, 249);
+    c[ImGuiCol_TitleBg] = rgba(250, 251, 254);
+    c[ImGuiCol_TitleBgActive] = rgba(255, 255, 255);
+    c[ImGuiCol_ScrollbarBg] = rgba(0, 0, 0, 0);
+    c[ImGuiCol_ScrollbarGrab] = rgba(203, 213, 225);
+    c[ImGuiCol_ScrollbarGrabHovered] = rgba(176, 189, 210);
+    c[ImGuiCol_ScrollbarGrabActive] = rgba(59, 123, 255);
+    c[ImGuiCol_CheckMark] = rgba(59, 123, 255);
+    c[ImGuiCol_SliderGrab] = rgba(59, 123, 255);
+    c[ImGuiCol_SliderGrabActive] = rgba(43, 99, 224);
+    c[ImGuiCol_Button] = rgba(229, 239, 255);
+    c[ImGuiCol_ButtonHovered] = rgba(214, 230, 255);
+    c[ImGuiCol_ButtonActive] = rgba(199, 221, 255);
+    c[ImGuiCol_Header] = rgba(229, 239, 255);
+    c[ImGuiCol_HeaderHovered] = rgba(214, 230, 255);
+    c[ImGuiCol_HeaderActive] = rgba(199, 221, 255);
+    c[ImGuiCol_Separator] = rgba(222, 230, 243);
+    c[ImGuiCol_SeparatorHovered] = rgba(92, 152, 255);
+    c[ImGuiCol_SeparatorActive] = rgba(59, 123, 255);
+    c[ImGuiCol_ResizeGrip] = rgba(203, 213, 225, 120);
+    c[ImGuiCol_ResizeGripHovered] = rgba(92, 152, 255, 160);
+    c[ImGuiCol_ResizeGripActive] = rgba(59, 123, 255, 200);
+    c[ImGuiCol_TextSelectedBg] = rgba(59, 123, 255, 60);
+
     if (transparent_bg) {
-        style.Colors[ImGuiCol_WindowBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-        style.Colors[ImGuiCol_PopupBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
-        style.Colors[ImGuiCol_FrameBg] = ImVec4(0.9f, 0.9f, 0.9f, 0.9f);
-        style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.85f, 0.85f, 0.85f, 0.9f);
-        style.Colors[ImGuiCol_FrameBgActive] = ImVec4(0.8f, 0.8f, 0.8f, 0.9f);
-        style.Colors[ImGuiCol_TextSelectedBg] = ImVec4(0.3f, 0.5f, 0.8f, 0.5f);
-        style.Colors[ImGuiCol_Button] = ImVec4(0.96f, 0.92f, 0.85f, 0.85f);
-        style.Colors[ImGuiCol_ButtonHovered] = ImVec4(1.0f, 0.78f, 0.50f, 0.95f);
-        style.Colors[ImGuiCol_ButtonActive] = ImVec4(0.92f, 0.68f, 0.40f, 1.0f);
-    } else {
-        style.Colors[ImGuiCol_WindowBg] = ImVec4(0.96f, 0.96f, 0.96f, 1.0f);
-        style.Colors[ImGuiCol_PopupBg] = ImVec4(0.96f, 0.96f, 0.96f, 1.0f);
-        style.Colors[ImGuiCol_FrameBg] = ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
-        style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.95f, 0.95f, 0.95f, 1.0f);
-        style.Colors[ImGuiCol_FrameBgActive] = ImVec4(0.9f, 0.9f, 0.9f, 1.0f);
-        style.Colors[ImGuiCol_TextSelectedBg] = ImVec4(0.3f, 0.5f, 0.8f, 0.5f);
-        style.Colors[ImGuiCol_Button] = ImVec4(0.96f, 0.92f, 0.85f, 1.0f);  // warm beige
-        style.Colors[ImGuiCol_ButtonHovered] = ImVec4(1.0f, 0.78f, 0.50f, 1.0f);  // bright orange
-        style.Colors[ImGuiCol_ButtonActive] = ImVec4(0.92f, 0.68f, 0.40f, 1.0f);  // dark orange
+        c[ImGuiCol_WindowBg] = rgba(0, 0, 0, 0);
+        c[ImGuiCol_PopupBg] = rgba(0, 0, 0, 0);
+        c[ImGuiCol_FrameBg] = rgba(255, 255, 255, 238);
+        c[ImGuiCol_FrameBgHovered] = rgba(248, 250, 255, 245);
+        c[ImGuiCol_FrameBgActive] = rgba(240, 245, 255, 250);
     }
+}
+
+void Theme::Set(UiTheme theme) {
+    current = theme;
+    using namespace Colors;  // 调色板变量都在 Colors 命名空间下
+
+    if (theme == UiTheme::Classic) {
+        // ── 原版暖色值（历史配色） ──
+        Ink = Color{0, 0, 0, 255};
+        InkSoft = Color{100, 100, 100, 255};
+        InkFaint = Color{140, 140, 140, 255};
+        InkMuted = Color{160, 160, 160, 255};
+        Accent = Color{255, 165, 0, 255};
+        AccentHover = Color{255, 185, 40, 255};
+        AccentActive = Color{230, 150, 0, 255};
+        AccentDeep = Color{180, 100, 40, 255};
+        AccentSoft = Color{255, 240, 220, 255};
+        AccentMuted = Color{255, 225, 195, 255};
+        AccentFaint = Color{255, 248, 238, 255};
+        Paper = Color{250, 248, 245, 255};
+        PaperMuted = Color{255, 225, 195, 255};
+        PaperHover = Color{255, 235, 210, 255};
+        PaperActive = Color{250, 225, 200, 255};
+        PaperBorder = Color{200, 195, 190, 255};
+        UserBubble = Color{235, 245, 255, 200};
+        AssistantBubble = Color{235, 245, 235, 200};
+        ThinkingBubble = Color{50, 50, 50, 160};
+        SuccessInk = Color{50, 150, 50, 255};
+        InfoInk = Color{0, 128, 128, 255};
+        DangerInk = Color{200, 50, 50, 255};
+        WarningInk = Color{200, 120, 50, 255};
+        GlassPanel = Color{250, 248, 245, 178};
+        GlassBorder = Color{0, 0, 0, 0};
+        SurfaceCard = Color{255, 255, 255, 255};
+        SurfaceField = Color{255, 255, 255, 255};
+        CaptionBg = Color{248, 245, 240, 255};
+        CaptionText = Color{40, 32, 20, 255};
+
+        Cream = Color{250, 248, 245, 240};
+        Cream70 = Color{250, 248, 245, 178};
+        CreamTranslucent = Color{250, 248, 245, 128};
+        CreamOpaque90 = Color{250, 248, 245, 229};
+        CreamLight = Color{240, 238, 235, 255};
+        CreamBorder = Color{200, 195, 190, 255};
+        CreamDark = Color{180, 175, 170, 230};
+        Beige = Color{245, 245, 240, 255};
+        Tan = Color{210, 180, 140, 255};
+        TanDark = Color{160, 120, 80, 255};
+        Taupe = Color{180, 170, 160, 255};
+        TaupeDark = Color{150, 140, 130, 255};
+        Peach = Color{255, 220, 180, 255};
+
+        Orange = Color{255, 165, 0, 255};
+        OrangeLight = Color{255, 225, 195, 255};
+        OrangeLightest = Color{255, 240, 220, 255};
+        OrangePale = Color{255, 248, 238, 255};
+        OrangeWarm = Color{200, 120, 50, 255};
+        OrangeDeep = Color{180, 100, 40, 255};
+
+        BlueMid = Color{100, 140, 255, 230};
+        BlueSoft = Color{80, 120, 200, 255};
+        BlueSlate = Color{50, 80, 150, 180};
+        BlueLight = Color{180, 220, 255, 255};
+        BlueLightSoft = Color{210, 240, 255, 210};
+        BlueMedium = Color{60, 100, 180, 255};
+        MilkyWhite = Color{253, 251, 245, 255};
+        BluePale = Color{235, 245, 255, 200};
+        GreenPale = Color{235, 245, 235, 200};
+        Gray20a = Color{50, 50, 50, 160};
+    } else {
+        // ── 现代：浅色玻璃 + 科技艺术光（不暗夜） ──
+        Ink = Color{30, 41, 59, 255};
+        InkSoft = Color{82, 96, 120, 255};
+        InkFaint = Color{112, 127, 152, 255};
+        InkMuted = Color{148, 163, 184, 255};
+        Accent = Color{59, 123, 255, 255};
+        AccentHover = Color{92, 152, 255, 255};
+        AccentActive = Color{43, 99, 224, 255};
+        AccentDeep = Color{37, 84, 196, 255};
+        AccentSoft = Color{229, 239, 255, 255};
+        AccentMuted = Color{199, 221, 255, 255};
+        AccentFaint = Color{243, 247, 255, 255};
+        Paper = Color{250, 251, 254, 255};
+        PaperMuted = Color{242, 246, 252, 255};
+        PaperHover = Color{236, 242, 251, 255};
+        PaperActive = Color{228, 236, 249, 255};
+        PaperBorder = Color{222, 230, 243, 255};
+        UserBubble = Color{219, 232, 255, 235};
+        AssistantBubble = Color{246, 249, 255, 235};
+        ThinkingBubble = Color{237, 242, 250, 255};
+        SuccessInk = Color{21, 128, 61, 255};
+        InfoInk = Color{37, 99, 235, 255};
+        DangerInk = Color{190, 45, 45, 255};
+        WarningInk = Color{180, 83, 9, 255};
+        GlassPanel = Color{250, 252, 255, 238};
+        GlassBorder = Color{214, 226, 244, 190};
+        SurfaceCard = Color{255, 255, 255, 245};
+        SurfaceField = Color{255, 255, 255, 255};
+        CaptionBg = Color{244, 247, 253, 255};
+        CaptionText = Color{30, 41, 59, 255};
+
+        Cream = Color{250, 251, 254, 240};
+        Cream70 = Color{250, 251, 254, 178};
+        CreamTranslucent = Color{250, 251, 254, 128};
+        CreamOpaque90 = Color{250, 251, 254, 232};
+        CreamLight = Color{243, 246, 251, 255};
+        CreamBorder = Color{214, 226, 244, 255};
+        CreamDark = Color{203, 213, 225, 230};
+        Beige = Color{246, 248, 252, 255};
+        Tan = Color{196, 214, 244, 255};
+        TanDark = Color{120, 150, 200, 255};
+        Taupe = Color{165, 178, 198, 255};
+        TaupeDark = Color{125, 140, 165, 255};
+        Peach = Color{232, 240, 255, 255};
+
+        Orange = Color{59, 123, 255, 255};
+        OrangeLight = Color{242, 246, 252, 255};
+        OrangeLightest = Color{229, 239, 255, 255};
+        OrangePale = Color{243, 247, 255, 255};
+        OrangeWarm = Color{92, 152, 255, 255};
+        OrangeDeep = Color{37, 84, 196, 255};
+
+        BlueMid = Color{76, 130, 247, 230};
+        BlueSoft = Color{92, 152, 255, 255};
+        BlueSlate = Color{59, 123, 255, 90};
+        BlueLight = Color{214, 230, 255, 255};
+        BlueLightSoft = Color{235, 243, 255, 210};
+        BlueMedium = Color{61, 111, 232, 255};
+        MilkyWhite = Color{250, 251, 253, 242};
+        BluePale = Color{229, 239, 255, 235};
+        GreenPale = Color{246, 249, 255, 235};
+        Gray20a = Color{237, 242, 250, 255};
+    }
+
+    // 重建所有窗口的 ImGui 样式（调色板已更新；各窗口字号在 ApplyColorOverrides 内保留）
+    MediaCore::ApplyColorOverrides({});
+    MediaCore::ApplyNativeThemeToAllWindows();
 }
 
 void MediaCore::SetGlobalFontScale(float scale) {
     scale = std::clamp(scale, kFontScaleMin, kFontScaleMax);
+    Instance().global_font_scale_ = scale;
     ImGuiContext* saved = ImGui::GetCurrentContext();
     for (auto& win : Instance().all_windows_) {
         ImGui::SetCurrentContext(win->GetImGuiContext());
@@ -794,6 +1026,10 @@ void MediaCore::SetGlobalFontScale(float scale) {
         ImGui::GetStyle().FontScaleMain = scale;
     }
     ImGui::SetCurrentContext(saved);
+}
+
+float MediaCore::GetGlobalFontScale() {
+    return Instance().global_font_scale_;
 }
 
 void MediaCore::SetWindowFontScale(Window* window, float scale) {

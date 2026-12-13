@@ -117,7 +117,7 @@ void ChatWindow::RenderSkillsView(int cont_x, int cont_y, int cont_w, int cont_h
 
                 float cy = sv.right_y + info_h + 12.0f;
                 float ch = std::max(60.0f, sv.inner_h - info_h - 90.0f);
-                media_engine::DrawList::RoundRect(sx, cy, sw, ch, Lc.panel_radius, media_engine::Colors::White);
+                media_engine::DrawList::RoundRect(sx, cy, sw, ch, Lc.panel_radius, media_engine::Colors::SurfaceCard);
                 media_engine::DrawList::RoundRectOutline(sx, cy, sw, ch, Lc.panel_radius, media_engine::Colors::CreamBorder, 1.0f);
                 media_engine::DrawList::Text(x + Lc.label_row_pad, cy + 10.0f, media_engine::Colors::OrangeDeep, "Content");
 
@@ -154,7 +154,7 @@ void ChatWindow::RenderSkillsView(int cont_x, int cont_y, int cont_w, int cont_h
             if (overlay_h > 80.0f) {
                 // Overlay background
                 media_engine::DrawList::RoundRect(sx, overlay_top, sw, overlay_h, Lc.panel_radius,
-                    media_engine::Colors::White);
+                    media_engine::Colors::SurfaceCard);
                 media_engine::DrawList::RoundRectOutline(sx, overlay_top, sw, overlay_h, Lc.panel_radius,
                     media_engine::Colors::CreamBorder, 1.0f);
 

@@ -40,6 +40,10 @@ auto PanelContainer::Background::ComputeFrame(
 }
 
 void PanelContainer::Background::Draw(const Frame& frame, const Config& cfg) {
+    if (!Theme::IsClassic() && cfg.radius > 0.0f) {
+        media_engine::DrawList::SoftShadow(frame.x, frame.y + 2.0f,
+            frame.w, frame.h, cfg.radius, Color{15, 23, 42, 55}, 12.0f, 5);
+    }
     media_engine::DrawList::RoundRect(
         frame.x, frame.y, frame.w, frame.h, cfg.radius, cfg.bg_color);
     media_engine::DrawList::RoundRectOutline(
@@ -57,13 +61,11 @@ Area PanelContainer::ContentArea::Compute(const PanelContainer::Background::Fram
     };
 }
 
-// 快捷构造 → 默认白底圆角
+// 快捷构造 → 默认白底圆角（颜色/圆角随主题）
 PanelContainer::PanelContainer(float cont_x, float cont_y, float cont_w, float cont_h,
                                const char* title, float bottom_btn_h)
     : PanelContainer(cont_x, cont_y, cont_w, cont_h,
-                     Config{title, bottom_btn_h, {255,255,255,255}, {236,224,204,255},
-                            6.0f, 12.0f, 12.0f, 32.0f, 12.0f, 44.0f, 24.0f, 56.0f,
-                            8.0f, 16.0f})
+                     Config{title, bottom_btn_h})
 {
 }
 

@@ -39,14 +39,14 @@ bool ChatWindow::Create(int width, int height) {
         (I18n::Instance().Get("window_title") + " v" PROSOPHOR_VERSION).c_str(), width_, height_, cfg);
 
     int disp_w = 0, disp_h = 0;
-    media_engine::MediaCore::GetPrimaryDisplaySize(&disp_w, &disp_h);
+    media_engine::MediaCore::GetUsableDisplaySize(&disp_w, &disp_h);
     win->SetMinSize(
         std::max(800, static_cast<int>(disp_w * 0.5f)),
         std::max(600, static_cast<int>(disp_h * 0.5f)));
 
     auto chat_panel = std::make_unique<ChatPanel>(0, 0, 100, 100);
     auto input_panel = std::make_unique<media_engine::InputPanel>(0, 0, 100, 100);
-    input_panel->SetSendButtonColor(media_engine::Colors::Orange);
+    // 发送按钮颜色跟随主题（InputPanel 内部按主题刷新，不锁定颜色）
     input_panel->SetUploadDir((ProsophorConfig::BaseDir() / "uploads").string());
     if (submit_cb_) input_panel->SetOnSubmit(submit_cb_);
 
@@ -71,11 +71,11 @@ bool ChatWindow::Create(int width, int height) {
 
     media_engine::MediaCore::Instance().RegRenderHandler(win, [this]() {
         auto _app = media_engine::ScopedColors(
-            media_engine::Color::Slot::WindowBg, media_engine::Colors::MilkyWhite)
-            .Then(media_engine::Color::Slot::Text, media_engine::Colors::Gray40)
-            .Then(media_engine::Color::Slot::FrameBg, media_engine::Colors::White)
-            .Then(media_engine::Color::Slot::PopupBg, media_engine::Colors::White)
-            .Then(media_engine::Color::Slot::Border, media_engine::Colors::Gray63);
+            media_engine::Color::Slot::WindowBg, media_engine::Colors::Paper)
+            .Then(media_engine::Color::Slot::Text, media_engine::Colors::Ink)
+            .Then(media_engine::Color::Slot::FrameBg, media_engine::Colors::SurfaceField)
+            .Then(media_engine::Color::Slot::PopupBg, media_engine::Colors::SurfaceCard)
+            .Then(media_engine::Color::Slot::Border, media_engine::Colors::PaperBorder);
         Render();
         if (d_) {
             std::string text = VoiceEngine::GetInstance().PollAsrLatest();
@@ -149,8 +149,32 @@ void ChatWindow::RenderChatUI() {
         []{ media_engine::ImGuiWindow::End(); }, true);
     if (!_root) return;
 
-    media_engine::DrawList::RoundRect(0, 0, static_cast<float>(win_w),
-        static_cast<float>(win_h), 0, media_engine::Colors::MilkyWhite);
+    if (media_engine::Theme::IsClassic()) {
+        media_engine::DrawList::RoundRect(0, 0, static_cast<float>(win_w),
+            static_cast<float>(win_h), 0, media_engine::Colors::MilkyWhite);
+    } else {
+        // 现代：浅色科技底 + 蓝紫青柔光 + 细点阵（艺术科技感，不暗夜）
+        media_engine::DrawList::GradientRect(0, 0,
+            static_cast<float>(win_w), static_cast<float>(win_h),
+            media_engine::Color{244, 247, 253, 255},
+            media_engine::Color{232, 238, 250, 255});
+        media_engine::DrawList::SoftGlow(static_cast<float>(win_w) * 0.86f, -40.0f, 520.0f,
+            media_engine::Color{47, 107, 240, 56}, 7);
+        media_engine::DrawList::SoftGlow(static_cast<float>(win_w) * 0.12f,
+            static_cast<float>(win_h) + 90.0f, 480.0f,
+            media_engine::Color{140, 92, 255, 44}, 7);
+        media_engine::DrawList::SoftGlow(static_cast<float>(win_w) * 0.58f,
+            static_cast<float>(win_h) * 0.08f, 320.0f,
+            media_engine::Color{80, 180, 255, 26}, 6);
+        // 极细科技点阵（低透明度，只做质感）
+        for (int gy = 18; gy < win_h; gy += 34) {
+            for (int gx = 18; gx < win_w; gx += 34) {
+                media_engine::DrawList::CircleFilled(
+                    static_cast<float>(gx), static_cast<float>(gy), 1.1f,
+                    media_engine::Color{90, 130, 210, 16});
+            }
+        }
+    }
 
     // 1. Sidebar (left)
     sidebar_.Render(win_w, win_h);
@@ -217,17 +241,17 @@ void ChatWindow::RenderActiveTriggersView(int cont_x, int cont_y, int cont_w, in
 
     float iy = f.a.y + 8.0f * sm;
     if (plugins.empty()) {
-        media_engine::DrawList::Text(f.a.x + 4.0f, iy, media_engine::Colors::Gray55,
+        media_engine::DrawList::Text(f.a.x + 4.0f, iy, media_engine::Colors::InkFaint,
             L.Get("panel_no_data").c_str());
         return;
     }
     for (auto& p : plugins) {
-        media_engine::DrawList::Text(f.a.x + 4.0f, iy, media_engine::Colors::Gray40,
+        media_engine::DrawList::Text(f.a.x + 4.0f, iy, media_engine::Colors::Ink,
             p.name.c_str());
         iy += 22.0f * sm;
         std::string info = p.mode + "  interval=" + std::to_string(p.interval)
                          + "s  priority=" + std::to_string(p.priority);
-        media_engine::DrawList::Text(f.a.x + 16.0f, iy, media_engine::Colors::Gray55,
+        media_engine::DrawList::Text(f.a.x + 16.0f, iy, media_engine::Colors::InkFaint,
             info.c_str());
         iy += 24.0f * sm;
     }
@@ -248,12 +272,12 @@ void ChatWindow::RenderAboutWindow() {
 
     float sm = Spacing();
     std::string title = L.Get("app_name") + " v" PROSOPHOR_VERSION;
-    media_engine::Text::Colored(media_engine::Colors::OrangeDeep, title.c_str());
+    media_engine::Text::Colored(media_engine::Colors::AccentDeep, title.c_str());
     media_engine::Layout::Dummy(0, 14.0f * sm);
     media_engine::Text::Wrapped("AI Desktop Companion \xe2\x80\x94 Desktop Pet + LLM Chat",
-        media_engine::ImGuiWindow::GetWidth() - 30.0f, media_engine::Colors::Gray40);
+        media_engine::ImGuiWindow::GetWidth() - 30.0f, media_engine::Colors::InkSoft);
     media_engine::Layout::Dummy(0, 20.0f * sm);
-    media_engine::Text::Colored(media_engine::Colors::Gray47, L.Get("about_contact").c_str());
+    media_engine::Text::Colored(media_engine::Colors::InkFaint, L.Get("about_contact").c_str());
     media_engine::Layout::Dummy(0, 10.0f * sm);
     media_engine::Text::Fmt("Email: %s", "swair_fang@126.com");
     media_engine::Layout::Dummy(0, 10.0f * sm);

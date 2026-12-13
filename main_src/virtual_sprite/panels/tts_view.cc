@@ -96,9 +96,6 @@ void ChatWindow::RenderTtsView(int cont_x, int cont_y, int cont_w, int cont_h) {
                 });
             }
 
-            media_engine::Text::Colored(media_engine::Colors::Gray55,
-                                        L.Get("tts_restart_hint").c_str());
-            iy += 24.0f * s;
             media_engine::Layout::SetCursorScreenPos(tts.WidgetX(), iy);
             static char test_text[256] = "";
             { float input_w = std::max(60.0f, ((cx + cw) - tts.WidgetX() - 52.0f - 4.0f) * 0.5f);
@@ -160,8 +157,6 @@ void ChatWindow::RenderTtsView(int cont_x, int cont_y, int cont_w, int cont_h) {
                     media_engine::ImGuiWidget::Checkbox("##asr_fp32", &config.asr.sherpa_prefer_fp32);
                 });
             }
-            media_engine::Text::Colored(media_engine::Colors::Gray55,
-                                        L.Get("asr_restart_hint").c_str());
         }
     }
 

@@ -47,8 +47,8 @@ public:
     void SetBackgroundColor(const media_engine::Color& color) { media_engine::Widget::SetBackgroundColor(color); if (panel_) panel_->SetBackgroundColor(color); }
     void SetBorderColor(const media_engine::Color& color)     { if (panel_) panel_->SetBorderColor(color); }
     void SetBorderWidth(float w)                               { if (panel_) panel_->SetBorderWidth(w); }
-    void SetUserBgColor(const media_engine::Color& c)       { user_bg_color_ = c; }
-    void SetAssistantBgColor(const media_engine::Color& c)  { assistant_bg_color_ = c; }
+    void SetUserBgColor(const media_engine::Color& c)       { user_bg_color_ = c; user_bg_overridden_ = true; }
+    void SetAssistantBgColor(const media_engine::Color& c)  { assistant_bg_color_ = c; assistant_bg_overridden_ = true; }
 
 private:
     std::unique_ptr<media_engine::UIPanel> panel_;
@@ -61,8 +61,10 @@ private:
     mutable std::vector<ChatMessage> display_messages_;
     size_t last_msg_count_ = 0;
     size_t last_streaming_len_ = 0;
-    media_engine::Color user_bg_color_{media_engine::Colors::BluePale};
-    media_engine::Color assistant_bg_color_{media_engine::Colors::GreenPale};
+    media_engine::Color user_bg_color_{media_engine::Colors::UserBubble};
+    media_engine::Color assistant_bg_color_{media_engine::Colors::AssistantBubble};
+    bool user_bg_overridden_ = false;
+    bool assistant_bg_overridden_ = false;
 
     void RenderMessage(const std::string& role, const std::string& content, size_t index);
     void RenderMessages(const RenderSnapshot& snapshot);

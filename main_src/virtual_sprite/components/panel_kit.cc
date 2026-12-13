@@ -64,9 +64,14 @@ PanelHelper::HelperArea PanelHelper::ContentArea(float cont_x, float cont_y, flo
 }
 
 void PanelHelper::BeginPanel(float cx, float cy, float cw, float ch) {
-    media_engine::DrawList::RoundRect(cx, cy, cw, ch, 6.0f, media_engine::Colors::White);
-    media_engine::DrawList::RoundRectOutline(cx, cy, cw, ch, 6.0f,
-        media_engine::Colors::CreamBorder, 1.0f);
+    float r = media_engine::Theme::PanelRadius();
+    if (!media_engine::Theme::IsClassic()) {
+        media_engine::DrawList::SoftShadow(cx, cy + 2.0f, cw, ch, r,
+            media_engine::Color{15, 23, 42, 50}, 10.0f, 5);
+    }
+    media_engine::DrawList::RoundRect(cx, cy, cw, ch, r, media_engine::Colors::SurfaceCard);
+    media_engine::DrawList::RoundRectOutline(cx, cy, cw, ch, r,
+        media_engine::Colors::PaperBorder, 1.0f);
 }
 
 void PanelHelper::PanelHeader(const char* title, float cx, float cy, float cw) {
@@ -142,6 +147,10 @@ Card::~Card() {
     float sw = w_ - Lc.section_card_w_extra;
     // Draw background + outline on layer 0 (behind content)
     media_engine::DrawList::ChannelsSetCurrent(0);
+    if (!media_engine::Theme::IsClassic()) {
+        media_engine::DrawList::SoftShadow(sx, y_ + 2.0f, sw, card_h, radius_,
+            media_engine::Color{15, 23, 42, 45}, 8.0f, 4);
+    }
     media_engine::DrawList::RoundRect(sx, y_, sw, card_h, radius_, bg_color_);
     media_engine::DrawList::RoundRectOutline(sx, y_, sw, card_h, radius_,
         border_color_, 1.0f);
@@ -163,7 +172,7 @@ FocusCard::FocusCard(float x, float y, float w, float h,
     media_engine::DrawList::RoundRect(x, y, w, h, radius,
         focused ? media_engine::Colors::OrangeLightest
                 : hover ? media_engine::Colors::OrangeLightest
-                : media_engine::Colors::White);
+                : media_engine::Colors::SurfaceCard);
     if (focused)
         media_engine::DrawList::RoundRectOutline(x, y, w, h, radius,
             media_engine::Colors::OrangeWarm, 1.5f);
@@ -172,15 +181,20 @@ FocusCard::FocusCard(float x, float y, float w, float h,
 WhiteCard::WhiteCard(float x, float y, float w, float h,
                      const char* title) {
     auto sm = Spacing();
+    float radius = media_engine::Theme::CardRadius();
     if (title) {
         Card card(x, y, w, title, sm,
-                  media_engine::Colors::White,
-                  media_engine::Colors::CreamBorder,
-                  media_engine::Colors::OrangeDeep, 6.0f, h, false);
+                  media_engine::Colors::SurfaceCard,
+                  media_engine::Colors::PaperBorder,
+                  media_engine::Colors::AccentDeep, radius, h, false);
     } else {
-        media_engine::DrawList::RoundRect(x, y, w, h, 6.0f, media_engine::Colors::White);
-        media_engine::DrawList::RoundRectOutline(x, y, w, h, 6.0f,
-            media_engine::Colors::CreamBorder, 1.0f);
+        if (!media_engine::Theme::IsClassic()) {
+            media_engine::DrawList::SoftShadow(x, y + 2.0f, w, h, radius,
+                media_engine::Color{15, 23, 42, 45}, 8.0f, 4);
+        }
+        media_engine::DrawList::RoundRect(x, y, w, h, radius, media_engine::Colors::SurfaceCard);
+        media_engine::DrawList::RoundRectOutline(x, y, w, h, radius,
+            media_engine::Colors::PaperBorder, 1.0f);
     }
 }
 
@@ -189,7 +203,7 @@ float PanelHelper::LabelRow(float cx, float iy, const char* label, float wx,
                             float spacing_scale) {
     auto Lc = LayoutConfig{};
     media_engine::Layout::SetCursorScreenPos(cx + Lc.label_row_pad, iy);
-    media_engine::Text::Colored(media_engine::Colors::Gray55, label);
+    media_engine::Text::Colored(media_engine::Colors::InkFaint, label);
     media_engine::Layout::SetCursorScreenPos(wx, iy);
     if (widget_fn) widget_fn();
     return iy + Lc.panel_widget_spacing * spacing_scale;
@@ -203,20 +217,25 @@ float PanelHelper::Spacing(float base, float scale) {
 
 float CardBox(float x, float y, float w, const char* title) {
     float h = 60.0f;
-    media_engine::DrawList::RoundRect(x, y, w, h, 6.0f, media_engine::Colors::White);
-    media_engine::DrawList::RoundRectOutline(x, y, w, h, 6.0f,
-        media_engine::Colors::CreamBorder, 1.0f);
+    float r = media_engine::Theme::CardRadius();
+    if (!media_engine::Theme::IsClassic()) {
+        media_engine::DrawList::SoftShadow(x, y + 2.0f, w, h, r,
+            media_engine::Color{15, 23, 42, 45}, 8.0f, 4);
+    }
+    media_engine::DrawList::RoundRect(x, y, w, h, r, media_engine::Colors::SurfaceCard);
+    media_engine::DrawList::RoundRectOutline(x, y, w, h, r,
+        media_engine::Colors::PaperBorder, 1.0f);
     media_engine::DrawList::Text(x + 14.0f, y + 10.0f,
-        media_engine::Colors::Gray55, title);
+        media_engine::Colors::InkFaint, title);
     media_engine::DrawList::RoundRect(x + 12.0f, y + 30.0f, w - 24.0f, 1.0f, 0,
-        media_engine::Colors::CreamBorder);
+        media_engine::Colors::PaperBorder);
     return y + h;
 }
 
 float InfoRow(float x, float iy, const char* label, const char* value, float label_w) {
     auto Lc = LayoutConfig{};
-    media_engine::DrawList::Text(x, iy, media_engine::Colors::Gray55, label);
-    media_engine::DrawList::Text(x + label_w, iy, media_engine::Colors::Gray40, value);
+    media_engine::DrawList::Text(x, iy, media_engine::Colors::InkFaint, label);
+    media_engine::DrawList::Text(x + label_w, iy, media_engine::Colors::Ink, value);
     return iy + Lc.info_row_h * Spacing();
 }
 
@@ -252,7 +271,7 @@ StatCard::StatCard(float x, float y, float w, float h,
                    const media_engine::Color& accent)
 {
     float sm = Spacing();
-    media_engine::DrawList::RoundRect(x, y, w, h, 6.0f, media_engine::Colors::White);
+    media_engine::DrawList::RoundRect(x, y, w, h, 6.0f, media_engine::Colors::SurfaceCard);
     media_engine::DrawList::RoundRectOutline(x, y, w, h, 6.0f,
         media_engine::Colors::CreamBorder, 1.0f);
     media_engine::DrawList::RoundRect(x, y, 3.0f, h, 0, accent);

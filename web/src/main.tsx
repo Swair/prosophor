@@ -23,6 +23,15 @@ Prosophor ${APP_VERSION} Unhandled Rejection
 ${e.reason?.message ?? String(e.reason)}</pre>`;
   }
 });
+// 主题:恢复上次选择(modern 默认 / classic 原版)
+try {
+  if (localStorage.getItem('prosophor-theme') === 'classic') {
+    document.documentElement.dataset.theme = 'classic';
+  }
+} catch {
+  // 隐私模式下 localStorage 不可用,忽略
+}
+
 // 版本标记(证明当前页面跑的是哪版 JS)
 console.info(`Prosophor ${APP_VERSION}`);
 

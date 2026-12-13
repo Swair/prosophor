@@ -101,25 +101,25 @@ void SettingsWindow::Render() {
     auto& L = I18n::Instance();
 
     auto _colors = media_engine::ScopedColors(
-        media_engine::Color::Slot::TitleBg, media_engine::Colors::BluePale)
-        .Then(media_engine::Color::Slot::TitleBgActive, media_engine::Colors::BlueLightSoft)
-        .Then(media_engine::Color::Slot::WindowBg, media_engine::Colors::White)
-        .Then(media_engine::Color::Slot::ChildBg, media_engine::Colors::White)
-        .Then(media_engine::Color::Slot::Text, media_engine::Colors::Gray35)
-        .Then(media_engine::Color::Slot::FrameBg, media_engine::Colors::Gray95)
-        .Then(media_engine::Color::Slot::FrameBgHovered, media_engine::Colors::Gray86)
-        .Then(media_engine::Color::Slot::FrameBgActive, media_engine::Colors::Gray78)
-        .Then(media_engine::Color::Slot::PopupBg, media_engine::Colors::White)
-        .Then(media_engine::Color::Slot::Border, media_engine::Colors::Gray63)
-        .Then(media_engine::Color::Slot::CheckMark, media_engine::Colors::BlueSoft)
-        .Then(media_engine::Color::Slot::Tab, media_engine::Colors::Gray90)
+        media_engine::Color::Slot::TitleBg, media_engine::Colors::AccentFaint)
+        .Then(media_engine::Color::Slot::TitleBgActive, media_engine::Colors::AccentSoft)
+        .Then(media_engine::Color::Slot::WindowBg, media_engine::Colors::SurfaceCard)
+        .Then(media_engine::Color::Slot::ChildBg, media_engine::Colors::SurfaceCard)
+        .Then(media_engine::Color::Slot::Text, media_engine::Colors::Ink)
+        .Then(media_engine::Color::Slot::FrameBg, media_engine::Colors::PaperMuted)
+        .Then(media_engine::Color::Slot::FrameBgHovered, media_engine::Colors::PaperHover)
+        .Then(media_engine::Color::Slot::FrameBgActive, media_engine::Colors::PaperActive)
+        .Then(media_engine::Color::Slot::PopupBg, media_engine::Colors::SurfaceCard)
+        .Then(media_engine::Color::Slot::Border, media_engine::Colors::PaperBorder)
+        .Then(media_engine::Color::Slot::CheckMark, media_engine::Colors::Accent)
+        .Then(media_engine::Color::Slot::Tab, media_engine::Colors::AccentFaint)
         .Then(media_engine::Color::Slot::TabHovered, media_engine::Colors::BlueLight)
-        .Then(media_engine::Color::Slot::TabActive, media_engine::Colors::White)
-        .Then(media_engine::Color::Slot::TabUnfocused, media_engine::Colors::Gray86)
-        .Then(media_engine::Color::Slot::TabUnfocusedActive, media_engine::Colors::White)
-        .Then(media_engine::Color::Slot::Header, media_engine::Colors::BluePale)
+        .Then(media_engine::Color::Slot::TabActive, media_engine::Colors::SurfaceCard)
+        .Then(media_engine::Color::Slot::TabUnfocused, media_engine::Colors::PaperMuted)
+        .Then(media_engine::Color::Slot::TabUnfocusedActive, media_engine::Colors::SurfaceCard)
+        .Then(media_engine::Color::Slot::Header, media_engine::Colors::AccentSoft)
         .Then(media_engine::Color::Slot::HeaderHovered, media_engine::Colors::BlueLight)
-        .Then(media_engine::Color::Slot::HeaderActive, media_engine::Colors::BlueLightSoft);
+        .Then(media_engine::Color::Slot::HeaderActive, media_engine::Colors::AccentMuted);
 
     auto _border = media_engine::ScopedStyleVar::FrameBorderSize(1.0f);
 

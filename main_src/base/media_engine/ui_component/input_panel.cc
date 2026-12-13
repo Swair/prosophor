@@ -41,25 +41,27 @@ std::string ShortName(const std::string& path) {
 
 InputPanel::InputPanel(float x, float y, float width, float height)
     : Widget(x, y, width, height), inbox_(std::make_shared<AttachmentInbox>()) {
-    bg_color_ = Colors::OrangeLight;
+    bg_color_ = Colors::PaperMuted;
     input_text_ = std::make_unique<InputText>("##Input", "", 1024,
         [this](const std::string& /*text*/) {});
     input_text_->SetEnterReturnsTrue(true);
 
     attach_button_ = std::make_unique<Button>("+", [this]() { OpenAttachDialog(); });
-    attach_button_->SetBgColor(Colors::Gray70a);
-    attach_button_->SetHoveredColor(Colors::Gray78a);
-    attach_button_->SetActiveColor(Colors::Gray63);
+    attach_button_->SetBgColor(Colors::AccentSoft);
+    attach_button_->SetHoveredColor(Colors::BlueLight);
+    attach_button_->SetActiveColor(Colors::AccentMuted);
 
     paste_button_ = std::make_unique<Button>("V", [this]() { PasteClipboardImage(); });
-    paste_button_->SetBgColor(Colors::Gray70a);
-    paste_button_->SetHoveredColor(Colors::Gray78a);
-    paste_button_->SetActiveColor(Colors::Gray63);
+    paste_button_->SetBgColor(Colors::AccentSoft);
+    paste_button_->SetHoveredColor(Colors::BlueLight);
+    paste_button_->SetActiveColor(Colors::AccentMuted);
 
     send_button_ = std::make_unique<Button>("Send", [this]() { SubmitCurrentInput(); });
-    send_button_->SetBgColor(Colors::Gray70a);
-    send_button_->SetHoveredColor(Colors::Gray78a);
-    send_button_->SetActiveColor(Colors::Gray63);
+    send_button_->SetBgColor(Colors::Accent);
+    send_button_->SetHoveredColor(Colors::AccentHover);
+    send_button_->SetActiveColor(Colors::AccentActive);
+    send_button_->SetTextColor(Colors::White);
+    // 未调用 SetSendButtonColor 时，颜色由 ApplyThemeToControls 按主题刷新
 
     mic_button_ = std::make_unique<Button>("\xf0\x9f\x8e\xa4", [this]() {  // 🎤
         mic_on_ = !mic_on_;
@@ -70,15 +72,15 @@ InputPanel::InputPanel(float x, float y, float width, float height)
             mic_button_->SetActiveColor(Colors::DarkRed);
         } else {
             mic_button_->SetLabel("\xf0\x9f\x8e\xa4");  // 🎤
-            mic_button_->SetBgColor(Colors::Gray70a);
-            mic_button_->SetHoveredColor(Colors::Gray78a);
-            mic_button_->SetActiveColor(Colors::Gray63);
+            mic_button_->SetBgColor(Colors::AccentSoft);
+            mic_button_->SetHoveredColor(Colors::BlueLight);
+            mic_button_->SetActiveColor(Colors::AccentMuted);
         }
         if (on_mic_toggle_) on_mic_toggle_(mic_on_);
     });
-    mic_button_->SetBgColor(Colors::Gray70a);
-    mic_button_->SetHoveredColor(Colors::Gray78a);
-    mic_button_->SetActiveColor(Colors::Gray63);
+    mic_button_->SetBgColor(Colors::AccentSoft);
+    mic_button_->SetHoveredColor(Colors::BlueLight);
+    mic_button_->SetActiveColor(Colors::AccentMuted);
 }
 
 InputPanel::~InputPanel() = default;
@@ -153,15 +155,63 @@ void InputPanel::SubmitCurrentInput() {
     if (on_submit_) on_submit_(msg, images);
 }
 
+void InputPanel::ApplyThemeToControls() {
+    if (!bg_overridden_) bg_color_ = Colors::PaperMuted;
+    if (!border_overridden_) border_color_ = Colors::PaperBorder;
+
+    // 发送按钮：跟随主题强调色（未显式指定时）
+    if (!send_color_overridden_) {
+        Color accent = Colors::Accent;
+        auto blend = [](uint8_t a, uint8_t b, float t) -> uint8_t {
+            return static_cast<uint8_t>(a + (b - a) * t);
+        };
+        send_button_->SetBgColor(accent);
+        send_button_->SetHoveredColor(
+            {blend(accent.r, 255, 0.4f), blend(accent.g, 255, 0.4f),
+             blend(accent.b, 255, 0.4f), accent.a});
+        send_button_->SetActiveColor(
+            {blend(accent.r, 0, 0.4f), blend(accent.g, 0, 0.4f),
+             blend(accent.b, 0, 0.4f), accent.a});
+        send_button_->SetTextColor(Colors::White);
+    }
+
+    // 辅助按钮：经典主题用原版灰，现代主题用品牌淡蓝
+    bool classic = Theme::IsClassic();
+    Color soft = classic ? Colors::Gray70a : Colors::AccentSoft;
+    Color hover = classic ? Colors::Gray78a : Colors::BlueLight;
+    Color active = classic ? Colors::Gray63 : Colors::AccentMuted;
+    attach_button_->SetBgColor(soft);
+    attach_button_->SetHoveredColor(hover);
+    attach_button_->SetActiveColor(active);
+    paste_button_->SetBgColor(soft);
+    paste_button_->SetHoveredColor(hover);
+    paste_button_->SetActiveColor(active);
+    if (!mic_on_) {
+        mic_button_->SetBgColor(soft);
+        mic_button_->SetHoveredColor(hover);
+        mic_button_->SetActiveColor(active);
+    }
+}
+
 void InputPanel::RenderContent() {
     if (!visible_) return;
 
+    ApplyThemeToControls();
     DrainIncomingAttachments();
 
     if (!attachments_.empty()) RenderAttachments();
 
-    DrawList::Panel(x_, y_, width_, height_, corner_radius_, bg_color_, border_color_,
+    float radius = Theme::IsClassic() ? 0.0f : corner_radius_;
+    if (!Theme::IsClassic()) {
+        DrawList::SoftShadow(x_, y_ + 2.0f, width_, height_, radius,
+                             Color{15, 23, 42, 50}, 8.0f, 4);
+    }
+    DrawList::Panel(x_, y_, width_, height_, radius, bg_color_, border_color_,
                     border_width_);
+    if (!Theme::IsClassic() && radius > 0.0f) {
+        DrawList::Line(x_ + radius, y_ + 1.0f, x_ + width_ - radius, y_ + 1.0f,
+                       Color{255, 255, 255, 150}, 1.0f);
+    }
 
     float cx = x_ + padding_;
     float input_text_h = 20.0f;
@@ -179,7 +229,7 @@ void InputPanel::RenderContent() {
         input_w = content_w - kBtnW * 4.0f - kBtnSpacing * 3.0f;
     }
 
-    auto _round = ScopedStyleVar::FrameRounding(6.0f);
+    auto _round = ScopedStyleVar::FrameRounding(Theme::IsClassic() ? 6.0f : 8.0f);
     ScopedItemWidth _(input_w);
     input_text_->Render(cx, cy);
 
@@ -217,7 +267,9 @@ void InputPanel::SetOnSubmit(SubmitCallback cb) {
 }
 
 void InputPanel::SetSendButtonColor(const Color& color) {
+    send_color_overridden_ = true;
     send_button_->SetBgColor(color);
+    send_button_->SetTextColor(Colors::White);
     auto blend = [](uint8_t a, uint8_t b, float t) -> uint8_t {
         return static_cast<uint8_t>(a + (b - a) * t);
     };

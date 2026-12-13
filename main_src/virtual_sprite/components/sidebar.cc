@@ -44,16 +44,30 @@ int Sidebar::GetWidth() const {
         float fh = static_cast<float>(win_h);
         float s = ProsophorConfig::GetInstance().font_scale;
 
-        // 背景 + 右边框
-        media_engine::DrawList::RoundRect(0, 0, fw, fh, 0, media_engine::Colors::MilkyWhite);
-        media_engine::DrawList::RoundRect(fw - 1, 0, 1.0f, fh, 0, media_engine::Colors::CreamBorder);
+        // 背景 + 右边框（经典：暖白；现代：深色科技玻璃）
+        if (media_engine::Theme::IsClassic()) {
+            media_engine::DrawList::RoundRect(0, 0, fw, fh, 0, media_engine::Colors::MilkyWhite);
+            media_engine::DrawList::RoundRect(fw - 1, 0, 1.0f, fh, 0, media_engine::Colors::CreamBorder);
+        } else {
+            media_engine::DrawList::GradientRect(0, 0, fw, fh,
+                media_engine::Color{250, 251, 254, 236},
+                media_engine::Color{241, 245, 252, 222});
+            media_engine::DrawList::RoundRect(fw - 1, 0, 1.0f, fh, 0,
+                media_engine::Colors::PaperBorder);
+            // 顶部科技渐变线（蓝 → 紫），作为艺术科技点缀
+            media_engine::DrawList::GradientRectH(0, 0, fw, 2.0f,
+                media_engine::Color{59, 123, 255, 220},
+                media_engine::Color{140, 92, 255, 200});
+        }
 
         RenderBrand();
 
         // 导航项在可滚动子窗口中，footer 在根窗口中
+        // 子窗口高度必须扣除 footer 的完整高度（含版本/语言/主题按钮区），否则会盖住底栏
         int nav_top = static_cast<int>(static_cast<float>(L.sidebar_brand_height));
-        int nav_h = static_cast<int>(static_cast<float>(win_h) - static_cast<float>(nav_top)
-                      - static_cast<float>(L.sidebar_footer_height) * s);
+        float footer_total = static_cast<float>(L.sidebar_footer_height) * s + 20.0f + 16.0f;
+        int nav_h = static_cast<int>(static_cast<float>(win_h)
+                      - static_cast<float>(nav_top) - footer_total);
         // computed outside child scope for RenderFooter alignment
         float label_x = L.sb_icon_x * s + (L.sb_icon_w + L.sb_icon_text_gap) * s;
         {
@@ -91,22 +105,29 @@ int Sidebar::GetWidth() const {
                 constexpr float kPad = 4.0f;
                 float sx = kPad;
                 float sw = fw - kPad * 2;
+                float nav_r = media_engine::Theme::NavRadius();
                 if (act) {
-                    media_engine::DrawList::RoundRect(sx, sy, sw, item_h, 4.0f,
-                        media_engine::Colors::OrangeLightest);
-                    media_engine::DrawList::RoundRect(sx, sy, L.sb_act_bar_w, item_h, 4.0f,
-                        media_engine::Colors::Orange);
+                    media_engine::DrawList::RoundRect(sx, sy, sw, item_h, nav_r,
+                        media_engine::Colors::AccentSoft);
+                    if (!media_engine::Theme::IsClassic()) {
+                        // 指示条柔光
+                        media_engine::DrawList::RoundRect(sx - 2.0f, sy,
+                            L.sb_act_bar_w + 5.0f, item_h, (L.sb_act_bar_w + 5.0f) * 0.5f,
+                            media_engine::Color{91, 140, 255, 52});
+                    }
+                    media_engine::DrawList::RoundRect(sx, sy, L.sb_act_bar_w, item_h, 2.0f,
+                        media_engine::Colors::Accent);
                 } else if (hov) {
-                    media_engine::DrawList::RoundRect(sx, sy, sw, item_h, 4.0f,
-                        media_engine::Colors::OrangePale);
+                    media_engine::DrawList::RoundRect(sx, sy, sw, item_h, nav_r,
+                        media_engine::Colors::AccentFaint);
                 }
 
-                auto icon_col = act ? media_engine::Colors::OrangeDeep
-                             : hov ? media_engine::Colors::Orange
-                             : media_engine::Colors::Gray55;
-                auto txt_col = act ? media_engine::Colors::OrangeDeep
-                             : hov ? media_engine::Colors::Orange
-                             : media_engine::Colors::Gray40;
+                auto icon_col = act ? media_engine::Colors::AccentDeep
+                             : hov ? media_engine::Colors::Accent
+                             : media_engine::Colors::InkMuted;
+                auto txt_col = act ? media_engine::Colors::AccentDeep
+                             : hov ? media_engine::Colors::Accent
+                             : media_engine::Colors::InkSoft;
 
                 media_engine::DrawList::Text(item_icon_x, sy + text_oy, icon_col, icon);
                 if (!collapsed_) {
@@ -132,12 +153,12 @@ int Sidebar::GetWidth() const {
                     }
                     bool hov = media_engine::ImGuiWidget::IsItemHovered();
                     if (hov)
-                        media_engine::DrawList::RoundRect(0, base_y + y, fw, gh, 4.0f,
-                            media_engine::Colors::OrangeLightest);
+                        media_engine::DrawList::RoundRect(0, base_y + y, fw, gh,
+                            media_engine::Theme::NavRadius(), media_engine::Colors::AccentFaint);
                     media_engine::DrawList::Text(toggle_x, gy,
-                        hov ? media_engine::Colors::OrangeDeep : media_engine::Colors::Orange, toggle);
+                        hov ? media_engine::Colors::AccentDeep : media_engine::Colors::Accent, toggle);
                     media_engine::DrawList::Text(label_x2, gy,
-                        hov ? media_engine::Colors::OrangeDeep : media_engine::Colors::Gray55, text);
+                        hov ? media_engine::Colors::AccentDeep : media_engine::Colors::InkMuted, text);
                 }
                 y += L.sb_group_child_gap * s;
             };
@@ -206,7 +227,7 @@ void Sidebar::RenderBrand() {
     }
 
     // 背景
-    media_engine::DrawList::RoundRect(0, 0, fw, bh, 0, media_engine::Colors::White);
+    media_engine::DrawList::RoundRect(0, 0, fw, bh, 0, media_engine::Colors::SurfaceCard);
 
     if (!collapsed_) {
         // Logo
@@ -218,10 +239,10 @@ void Sidebar::RenderBrand() {
         }
         // 应用名 (紧挨 Logo 右侧)
         media_engine::DrawList::Text(logo_x + logo_size + 8.0f, logo_y + 12.0f,
-            media_engine::Colors::OrangeDeep, "Prosophor");
-        // 底部橙色线
+            media_engine::Colors::AccentDeep, "Prosophor");
+        // 底部品牌蓝线
         media_engine::DrawList::RoundRect(0, bh - 2.0f, fw, 2.0f, 0,
-            media_engine::Colors::Orange);
+            media_engine::Colors::Accent);
     } else {
         // 折叠时只显示小图标
         float logo_size = 36.0f * s;
@@ -257,6 +278,12 @@ void Sidebar::RenderFooter(int win_h, float label_x) {
 
     float sep_y = fy + 42.0f;
 
+    // footer 小按钮：经典=暖色描边，现代/午夜=品牌淡蓝胶囊
+    const media_engine::Color btn_bg = media_engine::Theme::IsClassic()
+        ? media_engine::Colors::CreamBorder : media_engine::Colors::AccentSoft;
+    const media_engine::Color btn_fg = media_engine::Theme::IsClassic()
+        ? media_engine::Colors::Gray55 : media_engine::Colors::AccentDeep;
+
     if (!collapsed_) {
         auto& i18n = I18n::Instance();
         float link_h = 18.0f;
@@ -280,7 +307,7 @@ void Sidebar::RenderFooter(int win_h, float label_x) {
             Platform::OpenWithDefault("http://aicodingbox.com");
         }
 
-        // 📦 版本号 + 语言切换 + 折叠按钮 (底部)
+        // 📦 版本号 + 主题/语言切换 + 折叠按钮 (底部)
         ly = yo + 46.0f;
         std::string ver = "\xf0\x9f\x93\xa6 v" PROSOPHOR_VERSION;
         media_engine::DrawList::Text(lx, ly, media_engine::Colors::Gray55, ver.c_str());
@@ -289,9 +316,21 @@ void Sidebar::RenderFooter(int win_h, float label_x) {
         if (media_engine::ImGuiWidget::IconButton("lang_footer",
                 is_zh ? "En" : "Ch",
                 fw - btn_size * 2 - 10.0f, btn_y, btn_size,
-                media_engine::Colors::CreamBorder,
-                media_engine::Colors::Gray55, 3.0f)) {
+                btn_bg, btn_fg, 3.0f)) {
             i18n.SetLanguage(is_zh ? "en" : "zh-CN");
+        }
+        // 主题切换（语言按钮左侧）：C=经典 ⇄ M=现代
+        using media_engine::UiTheme;
+        bool classic_now = media_engine::Theme::IsClassic();
+        UiTheme next = classic_now ? UiTheme::Modern : UiTheme::Classic;
+        if (media_engine::ImGuiWidget::IconButton("theme_footer",
+                classic_now ? "M" : "C",
+                fw - btn_size * 3 - 16.0f, btn_y, btn_size,
+                btn_bg, btn_fg, 3.0f)) {
+            media_engine::Theme::Set(next);
+            auto& cfg = ProsophorConfig::GetInstance();
+            cfg.ui_theme = classic_now ? "modern" : "classic";
+            cfg.SaveToFile();
         }
 
     } else {
@@ -299,8 +338,7 @@ void Sidebar::RenderFooter(int win_h, float label_x) {
         float btn_y = fy + (footer_h - btn_size) / 2.0f;
         if (media_engine::ImGuiWidget::IconButton("sidebar_toggle",
                 "\xe2\x96\xb6", fw - btn_size - 6.0f, btn_y, btn_size,  // ▶
-                media_engine::Colors::CreamBorder,
-                media_engine::Colors::Gray55, 3.0f)) {
+                btn_bg, btn_fg, 3.0f)) {
             collapsed_ = !collapsed_;
         }
     }

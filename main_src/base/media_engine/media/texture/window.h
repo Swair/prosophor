@@ -68,6 +68,8 @@ public:
 
     // Window title
     void SetTitle(const char* title);
+    // 原生窗口外观（Win11 圆角 / 标题栏配色），主题切换时重新应用
+    void ApplyNativeTheme();
 
     // Aspect ratio lock (width/height, e.g. 4/3 ≈ 1.333f)
     void SetAspectRatio(float ratio);

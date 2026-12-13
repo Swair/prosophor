@@ -81,7 +81,7 @@ void ChatWindow::RenderKnowledgeView(int cont_x, int cont_y, int cont_w, int con
                     float entry_w = f.a.w - 32.0f;
 
                     media_engine::DrawList::RoundRect(entry_x, iy, entry_w, 28.0f, Lc.rounding_small,
-                        media_engine::Colors::White);
+                        media_engine::Colors::SurfaceCard);
                     media_engine::DrawList::RoundRectOutline(entry_x, iy, entry_w, 28.0f, Lc.rounding_small,
                         media_engine::Colors::Gray63, 1.0f);
                     media_engine::DrawList::Text(entry_x + 10.0f, iy + 6.0f,

@@ -382,6 +382,7 @@ struct ProsophorConfig {
     std::string sprite_assets_dir;   // sprite 资源基目录 ~/.prosophor/assets，按 {sprite_id}/ 组织
     std::string workspace_path;      // 工作目录路径（用于 system prompt 和文件操作）
     float font_scale = kFontScaleLarge;      // 当前字体缩放倍率
+    std::string ui_theme = "modern";  // 界面主题：classic（原版暖色）| modern（现代玻璃）
 
     SecurityConfig security;
     std::unordered_map<std::string, LlmProviderConfig> llm_providers;

@@ -168,7 +168,7 @@ void ChatWindow::RenderUsageView(int cont_x, int cont_y, int cont_w, int cont_h)
         }
         if (active || media_engine::Mouse::IsItemHovered()) {
             media_engine::DrawList::RoundRect(c1 - 2.0f, ty - 1.0f, c4 - c1 + 4.0f, 20.0f * sm, 3.0f,
-                active ? media_engine::Colors::OrangeLight : media_engine::Colors::Gray90);
+                active ? media_engine::Colors::AccentSoft : media_engine::Colors::PaperMuted);
         }
         media_engine::DrawList::Text(c1, ty, mc, model.c_str());
         media_engine::DrawList::Text(c2, ty, media_engine::Colors::Gray40, CommaSep(stats.prompt_tokens).c_str());
@@ -185,7 +185,7 @@ void ChatWindow::RenderUsageView(int cont_x, int cont_y, int cont_w, int cont_h)
 
     // Chart background
     media_engine::DrawList::RoundRect(chart_x, chart_y, chart_w, chart_area_h, 6.0f,
-        media_engine::Colors::White);
+        media_engine::Colors::SurfaceCard);
 
     // ── Date range state (always visible) ──
     static int start_days_ago = 13;  // start = N days ago
@@ -205,10 +205,10 @@ void ChatWindow::RenderUsageView(int cont_x, int cont_y, int cont_w, int cont_h)
                 .Then(media_engine::Color::Slot::ButtonActive, media_engine::Colors::OrangeDeep)
                 .Then(media_engine::Color::Slot::Text, media_engine::Colors::White);
         return media_engine::ScopedColors(
-            media_engine::Color::Slot::Button, media_engine::Colors::Gray95)
-            .Then(media_engine::Color::Slot::ButtonHovered, media_engine::Colors::OrangeLight)
-            .Then(media_engine::Color::Slot::ButtonActive, media_engine::Colors::OrangePale)
-            .Then(media_engine::Color::Slot::Text, media_engine::Colors::Gray40);
+            media_engine::Color::Slot::Button, media_engine::Colors::PaperMuted)
+            .Then(media_engine::Color::Slot::ButtonHovered, media_engine::Colors::PaperHover)
+            .Then(media_engine::Color::Slot::ButtonActive, media_engine::Colors::PaperActive)
+            .Then(media_engine::Color::Slot::Text, media_engine::Colors::InkSoft);
     };
 
     // ── Preset buttons + date steppers (same row as title) ──
@@ -395,7 +395,7 @@ void ChatWindow::RenderUsageView(int cont_x, int cont_y, int cont_w, int cont_h)
             float y = plot_y + plot_h * (1.0f - static_cast<float>(gi) / kGridLines);
             int val = max_val * gi / kGridLines;
             media_engine::DrawList::Line(plot_x, y, plot_x + plot_w, y,
-                media_engine::Colors::Gray90, 1.0f);
+                media_engine::Colors::PaperBorder, 1.0f);
             media_engine::DrawList::Text(plot_x - 4.0f, y - 6.0f,
                 media_engine::Colors::Gray55, CommaSep(val).c_str());
         }

@@ -164,9 +164,9 @@ void ChatWindow::RenderRightPanel(int panel_x, int panel_w, int panel_y, int pan
         }
 
         media_engine::DrawList::Text(cx2 + 64.0f, cy + 24.0f,
-            focused ? media_engine::Colors::OrangeDeep
-                    : hov ? media_engine::Colors::Orange
-                    : media_engine::Colors::Black,
+            focused ? media_engine::Colors::AccentDeep
+                    : hov ? media_engine::Colors::Accent
+                    : media_engine::Colors::Ink,
             s->GetName().c_str());
 
         media_engine::Layout::Dummy(0, 0);
