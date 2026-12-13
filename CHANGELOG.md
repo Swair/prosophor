@@ -36,6 +36,7 @@
 
 ### 文档
 - README（中/英）新增 Screenshots 章节：总览图、主界面（现代主题，说明侧栏 C/M 切换）、透明桌宠；目录同步更新
+- README（中/英）Ring Buffer 章节补充实机终端截图 `ringbuf_terminal.png`：模型生成 C 实现后编译并运行测试的完整会话
 
 ## [Unreleased] — 2026-12-07 多 IM 机器人（QQ / 飞书）+ 移除 MCP + 语音防误触发
 

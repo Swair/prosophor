@@ -510,6 +510,13 @@ SDL 桌面端可以同时托管多个官方 IM 机器人（QQ、飞书）：群�
 
 > **实机演示**：下面的代码和图表都是**真实**的——它们来自 **Gemma 4** 模型通过本地 `LlamaCppProvider` **进程内**推理（无 HTTP 服务器，原生 C++）生成的输出。整个示例由本地 llamacpp 调用 `google_gemma-4-E4B-it-Q4_K_M` 模型生成，同时展示了环形缓冲区工具和 Prosophor 的本地优先、进程内 GGUF 推理能力。
 
+<p align="center">
+  <img src="docs/images/ringbuf_terminal.png" alt="终端中的环形缓冲区实机演示" width="85%" />
+</p>
+<p align="center">
+  <sub>真实的终端会话：让 Prosophor 用 C 实现环形缓冲区，再编译并运行测试。</sub>
+</p>
+
 **三种运行状态**：
 
 <div align="center">
