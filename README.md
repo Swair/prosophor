@@ -838,7 +838,7 @@ cd build && ctest --output-on-failure
 
 ## Related Open Source Projects
 
-Prosophor builds on the following external projects and models. Most live in `thirdparty_src/` (or are fetched at configure time), are vendored directly into `main_src/`, or ship as prebuilt runtimes.
+Prosophor builds on the following major external projects and models:
 
 | Project | Used for | License |
 |---------|----------|---------|
@@ -846,38 +846,17 @@ Prosophor builds on the following external projects and models. Most live in `th
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Local TTS / ASR runtime (Windows prebuilt) | Apache-2.0 |
 | [MeloTTS](https://github.com/myshell-ai/MeloTTS) | Local TTS model (`vits-melo-tts-zh_en`) | MIT |
 | [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) | Local ASR model (`SenseVoiceSmall`) | Code MIT · model weights under FunASR Model License |
-| [lvdou-tts](https://github.com/di404/lvdou-tts) | 89 KB local TTS engine (`lvdou` provider, vendored in `lvdou_tts_provider.cc`) | No license file upstream — confirm before redistribution |
+| [lvdou-tts](https://github.com/di404/lvdou-tts) | 89 KB local TTS engine (`lvdou` provider, vendored) | No license file upstream — confirm before redistribution |
 | [zhima-tts](https://github.com/di404/zhima-tts) | Zhima G2P (Chinese → pinyin) model, vendored alongside lvdou | No license file upstream — confirm before redistribution |
-| [SDL3](https://github.com/libsdl-org/SDL) | Desktop windowing, rendering and audio | zlib |
-| [SDL3_ttf](https://github.com/libsdl-org/SDL_ttf) | Font rendering | zlib |
-| [SDL3_image](https://github.com/libsdl-org/SDL_image) | Image loading (PNG / WebP) | zlib |
-| [SDL3_mixer](https://github.com/libsdl-org/SDL_mixer) | Audio playback | zlib |
-| [Dear ImGui](https://github.com/ocornut/imgui) | Immediate-mode UI (docking branch) + FreeType font loader | MIT |
-| [FreeType](https://freetype.org/) | Font rasterization / color emoji (vendored via SDL3_ttf) | FTL / GPLv2 |
-| [libpng](http://www.libpng.org/pub/png/libpng.html) | PNG decode (vendored via SDL3_image) | libpng |
-| [libwebp](https://chromium.googlesource.com/webm/libwebp) | WebP decode (vendored via SDL3_image) | BSD-3-Clause |
-| [dr_mp3](https://github.com/mackron/dr_libs) | MP3 decoding for Edge TTS output (`base/common/dr_mp3.h`) | Public Domain / MIT-0 |
+| [SDL3](https://github.com/libsdl-org/SDL) (SDL3_ttf / SDL3_image / SDL3_mixer) | Windowing, rendering, audio, font and image loading | zlib |
+| [Dear ImGui](https://github.com/ocornut/imgui) | Immediate-mode UI (docking branch) | MIT |
 | [WebRTC VAD & NS](https://webrtc.googlesource.com/src/) | Voice activity detection + noise suppression (vendored in `rtc_wrapper/rtc`) | BSD-3-Clause |
-| [Droid Sans](https://github.com/ocornut/imgui/blob/master/misc/fonts/DroidSans.ttf) | Embedded base font (`droid_sans_font.h`) | Apache-2.0 |
-| [libcurl](https://curl.se/libcurl/) | HTTP / WebSocket client | curl |
-| [OpenSSL](https://www.openssl.org/) | TLS, SHA-256, UUID helpers | Apache-2.0 |
-| [cpp-httplib](https://github.com/yhirose/cpp-httplib) | Web server / REST API (`prosophor_web`) | MIT |
-| [spdlog](https://github.com/gabime/spdlog) | Logging | MIT |
-| [nlohmann/json](https://github.com/nlohmann/json) | JSON | MIT |
-| [zlib](https://zlib.net/) | Compression | zlib |
-| [React](https://react.dev/) | Web frontend UI | MIT |
-| [React Router](https://reactrouter.com/) | Web frontend routing | MIT |
-| [zustand](https://github.com/pmndrs/zustand) | Web frontend state management | MIT |
-| [Vite](https://vite.dev/) | Web frontend build | MIT |
-| [TypeScript](https://www.typescriptlang.org/) | Web frontend language | Apache-2.0 |
 | [OpenCV](https://opencv.org/) | NutriBot vision: image decode / resize (board builds) | Apache-2.0 |
-| [ALSA](https://www.alsa-project.org/) | NutriBot audio capture / playback (Linux board) | LGPL-2.1 |
-| AidLux `aidgen` / `aidvoice` / `aidlite` | NutriBot NPU inference / voice / vision SDKs (board builds, not open source) | Proprietary |
-| [GoogleTest](https://github.com/google/googletest) | Unit tests (`tests/`) | BSD-3-Clause |
 
 Notes:
 - Optional GPU backends for local LLM inference use the CUDA Toolkit or Vulkan when detected at configure time.
 - The `edge-tts` backend talks to Microsoft Edge's online speech WebSocket protocol directly; no third-party code is bundled.
+- NutriBot board builds additionally link the proprietary AidLux `aidgen` / `aidvoice` / `aidlite` SDKs (not open source).
 - The lvdou-tts / zhima-tts upstream repositories currently ship no LICENSE file — confirm terms before commercial use or redistribution.
 
 ---
