@@ -30,8 +30,9 @@ class CommandRegistry;
 
 /// 前端关心的角色运行时配置（当前只暴露 TTS；其余仍属 core 内部）
 struct RoleTtsConfig {
-    std::string backend;
+    std::string backend_id;
     std::string voice;
+    std::string style;   // ""=正常朗读，"sing"=唱歌，"rap"=说唱（仅 lvdou 后端）
 };
 
 /// provider 运行时状态（通用只读探测，不暴露 provider 实例）
@@ -163,6 +164,12 @@ class AgentEngine : public Noncopyable {
     /// Switch an existing session to a different role (preserves history).
     void SwitchRole(const std::string& session_id, const std::string& new_role_id);
 
+    /// 切换某会话的 provider/model（仅本会话 override，等价 /model；不写角色文件）。
+    /// 返回 false = 会话不存在或 provider 不在配置池。
+    bool SwitchSessionModel(const std::string& session_id,
+                            const std::string& provider,
+                            const std::string& model);
+
     /// Get a snapshot of the focused (last active) session for UI rendering.
     std::optional<RenderSnapshot> GetFocusedSessionSnapshot();
 
@@ -183,6 +190,9 @@ class AgentEngine : public Noncopyable {
 
     /// 角色绑定的 provider 类型（"aidgen" / "anthropic" / "openai" / ...）
     std::string GetRoleProviderName(const std::string& role_id) const;
+
+    /// 角色当前 reasoning_effort（"low" / "medium" / "high"）；角色不存在返回空
+    std::string GetRoleReasoningEffort(const std::string& role_id) const;
 
     /// 注册前端/形态专用工具（nutribot 的感知上报、成员档案等）。
     /// 必须在创建使用该工具的角色会话之前调用。

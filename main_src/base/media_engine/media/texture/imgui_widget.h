@@ -66,6 +66,9 @@ public:
     void SetEnterReturnsTrue(bool enable);
     bool IsEnterPressed() const;  // 检查 Enter 是否被按下
 
+    /// 多行模式：固定的多行输入框高度（Enter 仍触发 EnterReturnsTrue，Shift+Enter 换行）
+    void SetMultiline(bool enable, float height = 36.0f);
+
     /// pos_x/pos_y >= 0 时内部自动 SetCursorScreenPos，否则由调用方管理光标位置
     bool Render(float pos_x = -1, float pos_y = -1);
 
@@ -462,12 +465,16 @@ public:
                            float radius = 4.0f);
     /// Get the size of the last rendered item (rect max - rect min)
     static void GetItemRectSize(float* w, float* h);
+    /// Measure text size (ImGui::CalcTextSize)，用于布局前预估宽度
+    static void GetTextSize(const char* text, float* w, float* h);
     /// Whether the last rendered item is hovered
     static bool IsItemHovered();
     /// Set mouse cursor to hand when last item is hovered
     static void SetHandCursorOnHover();
     /// Selectable text item (clickable, focusable, supports Ctrl+C copy)
-    static bool Selectable(const char* label, bool selected = false, float width = 0.0f);
+    /// keep_popup_open = true：点击后不自动关闭父弹层（如「点开子列表」的行）
+    static bool Selectable(const char* label, bool selected = false, float width = 0.0f,
+                           bool keep_popup_open = false);
     /// Copy text to clipboard
     static void SetClipboardText(const char* text);
 };

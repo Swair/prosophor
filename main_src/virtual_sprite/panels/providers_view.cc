@@ -90,7 +90,7 @@ void ChatWindow::RenderProvidersView(int cont_x, int cont_y, int cont_w, int con
         }
         for (size_t ei = 0; ei < prov.entries.size(); ++ei) {
             media_engine::Layout::Dummy(0, 6.0f * sm);
-            ProviderEntryCard card(prov.entries[ei], ei, sv.right_w - 8.0f, sm);
+            ProviderEntryCard card(prov.entries[ei], s_sel, ei, sv.right_w - 8.0f, sm);
             card.Render();
         }
 

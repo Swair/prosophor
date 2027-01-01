@@ -16,7 +16,9 @@ namespace prosophor {
 
 class SherpaAsrProvider final : public AsrProvider {
  public:
-  explicit SherpaAsrProvider(AsrConfig config);
+  /// config：会话级参数（language / inverse_text_normalization 等）；
+  /// provider_cfg：asr.asr_providers["sherpa-onnx"] 的模型参数（model_dir / num_threads / prefer_fp32）
+  SherpaAsrProvider(AsrConfig config, AsrProviderConfig provider_cfg);
   ~SherpaAsrProvider() override;
 
   std::string GetProviderName() const override { return "sherpa-onnx"; }

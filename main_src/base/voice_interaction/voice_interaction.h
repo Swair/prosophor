@@ -22,6 +22,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include "common/noncopyable.h"
@@ -37,7 +38,7 @@ namespace prosophor::voice {
 
 struct VoiceInteractionConfig {
     AsrConfig asr;
-    TtsConfig tts;
+    TtsConfig tts;   // 含 tts_providers 池（key = backend_id）；每条播报按 backend_id 选 provider
     VoiceConfig voice;
     VoiceTuning tuning;
 
@@ -70,6 +71,10 @@ public:
     /// 启动 VoicePipeline workers 与采集线程。只能在 Init 成功后调用一次。
     void Start();
 
+    /// 热重载 TTS 配置（默认后端 / provider 池 / 变声参数…）：置换 config_.tts
+    /// 并按新配置重建 provider 池、清空 TTS 缓存。设置面板改完后调用即可生效。
+    void ReloadTts(const TtsConfig& tts);
+
     // ── 主循环接口 ──
     /// 无结果时 out 清空并返回 false
     bool PollAsrResult(std::string& out, int timeout_ms = 0);
@@ -83,7 +88,7 @@ public:
     /// 入队播报；返回是否真正入队（TTS 关闭/文本为空/队列已关闭时为 false）
     bool Speak(SpeechRequest request);
     bool Speak(std::string text) {
-        return Speak(SpeechRequest{std::move(text), {}, {}});
+        return Speak(SpeechRequest{std::move(text), {}, {}, {}});
     }
     /// 预合成并写入 TTS 缓存（不播放）；用于唤醒应答等固定短语
     bool WarmSpeech(const std::string& text);
@@ -127,19 +132,24 @@ private:
 
     void CaptureLoop();
     void NormalizeRequest(SpeechRequest& request) const;
+    /// 取 backend_id 对应的 provider（持 tts_mutex_ 调用）；缺失时按配置池懒创建
+    TtsProvider* EnsureTtsProviderLocked(const std::string& backend_id);
 
     VoiceInteractionConfig config_;
     TtsAudioCache cache_;
 
     // 成员顺序固定：析构时 pipeline_ 先停，最后 provider 销毁
     std::unique_ptr<AsrProvider> asr_;
-    std::unique_ptr<TtsProvider> tts_;
+    // 多 provider：role 的 backend_id 选择 tts_providers 池中的哪一份配置
+    std::unordered_map<std::string, std::unique_ptr<TtsProvider>> tts_providers_;
     std::unique_ptr<AudioOutput> audio_out_;
     std::unique_ptr<AudioInput> audio_in_;
     std::unique_ptr<VoicePipeline> pipeline_;
 
     mutable std::mutex asr_mutex_;
     mutable std::mutex tts_mutex_;
+    /// 保护 config_.tts 的读写（ReloadTts 写入 vs NormalizeRequest 读取）
+    mutable std::mutex tts_cfg_mutex_;
     /// 外部（话轮侧）要求持续闭麦：worker 播完一句不得自行开麦
     std::atomic<bool> mic_held_muted_{false};
     /// 轮内等待后续句子：播完当前句后不断流，用静音维持

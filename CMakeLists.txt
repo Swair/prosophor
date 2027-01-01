@@ -9,7 +9,7 @@ endif()
 if(NOT DEFINED PACKAGE_VERSION)
     # 深度整合：nutrition_robot/aidgen 形态以普通变体构建即可，
     # 不强制每个构建入口都传版本号（仍可用 -DPACKAGE_VERSION 覆盖）
-    set(PACKAGE_VERSION 0.8.1)
+    set(PACKAGE_VERSION 0.8.2)
     message(STATUS "PACKAGE_VERSION 未指定，使用默认 ${PACKAGE_VERSION}")
 endif()
 
@@ -276,7 +276,10 @@ else()
     file(TO_CMAKE_PATH "$ENV{HOME}/.prosophor" PROSOPHOR_INSTALL_DIR)
 endif()
 
-install(DIRECTORY ${CMAKE_SOURCE_DIR}/config/.prosophor/ DESTINATION ${PROSOPHOR_INSTALL_DIR})
+# 日志目录由运行期按 log_dir 创建，不带入安装（避免开发日志被复制到 ~/.prosophor/log，
+# 也避免正在运行的进程占用日志文件导致 install 失败）
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/config/.prosophor/ DESTINATION ${PROSOPHOR_INSTALL_DIR}
+        PATTERN "log" EXCLUDE)
 
 # ============================================================================
 # Runtime DLL bundling (MinGW on Windows)

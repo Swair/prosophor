@@ -70,9 +70,11 @@ AgentRole AgentRoleLoader::ParseFromJson(const nlohmann::json& j, const std::str
     role.sprite_id = j.value("sprite_id", "");
     role.sprite_assets_dir = j.value("sprite_assets_dir", "");
     if (auto tts = j.find("tts"); tts != j.end() && tts->is_object()) {
-        role.tts_backend = tts->value("provider", tts->value("backend", ""));
+        // backend_id 选择 settings.tts_providers 中的 provider；兼容旧键名 provider/backend
+        role.tts_backend_id = tts->value(
+            "backend_id", tts->value("provider", tts->value("backend", "")));
         role.tts_voice = tts->value("voice", "");
-        role.tts_auto_start = tts->value("auto_start", tts->value("autoStart", false));
+        role.tts_style = tts->value("style", "");
     }
 
     // Read provider/model from "llm" block

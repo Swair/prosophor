@@ -42,9 +42,21 @@ public:
     /// 获取角色定义（指针；调用方不得在角色重载后长期持有）
     const AgentRole* GetRole(const std::string& role_id) const;
 
-    /// 角色 TTS 配置副本（仅两个字符串，加锁；角色不存在返回 nullopt）
-    std::optional<std::pair<std::string, std::string>> GetRoleTtsConfig(
-        const std::string& role_id) const;
+    /// 角色 TTS 配置副本（backend/voice/style 三个字符串，加锁；角色不存在返回 nullopt）
+    struct RoleTtsInfo {
+        std::string backend_id;
+        std::string voice;
+        std::string style;
+    };
+    std::optional<RoleTtsInfo> GetRoleTtsConfig(const std::string& role_id) const;
+
+    /// 更新 roles_ 表里的角色 TTS 字段（会话级 override 会把 role_ 复制成 mutable 副本，
+    /// 此时 HotSwitch/HotReload 只改了会话副本，这里同步 map 里的这份，保证 UI/精灵读到新值）
+    void UpdateRoleTtsConfig(const std::string& role_id,
+                             const std::string& backend_id,
+                             const std::string& voice);
+    /// 更新 roles_ 表里的角色 TTS 风格（""=正常朗读，"sing"/"rap"）
+    void UpdateRoleTtsStyle(const std::string& role_id, const std::string& style);
 
     /// 角色绑定的 provider 名（加锁；空表示使用默认）
     std::string GetRoleProviderName(const std::string& role_id) const;

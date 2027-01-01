@@ -6,6 +6,8 @@
 #include "media_engine/media_engine.h"
 #include "common/i18n.h"
 #include "common/log_wrapper.h"
+#include "platform/platform.h"
+#include "prosophor_core/public/config.h"
 
 namespace prosophor {
 
@@ -54,12 +56,12 @@ void ChatWindow::RenderLogsView(int cont_x, int cont_y, int cont_w, int cont_h) 
     PanelContainer f(cont_x, cont_y, cont_w, cont_h, L.Get("view_logs").c_str());
 
     float fy = f.a.y + 8.0f * sm;
-    const char* level_names[] = {L.Get("log_all").c_str(), L.Get("log_debug").c_str(), L.Get("log_info").c_str(),
-                                 L.Get("log_warn").c_str(), L.Get("log_error").c_str()};
-    const int filter_target[] = {0, 1, 2, 3, 4};
+    // 面板只保留异常类日志（ring sink 已限级到 WARN+），过滤按钮只有 告警 / 错误
+    const char* level_names[] = {L.Get("log_warn").c_str(), L.Get("log_error").c_str()};
+    const int filter_target[] = {3, 4};
 
     media_engine::Layout::SetCursorScreenPos(f.a.x + 14.0f, fy);
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 2; ++i) {
         if (i > 0) media_engine::Layout::SameLine(0, 4.0f * sm);
         float bx, by; media_engine::Layout::GetCursorScreenPos(&bx, &by);
         if (media_engine::ImGuiWidget::Button((std::string(level_names[i]) + "##lf" + std::to_string(i)).c_str(), 0, 22.0f * sm))
@@ -84,6 +86,12 @@ void ChatWindow::RenderLogsView(int cont_x, int cont_y, int cont_w, int cont_h) 
     media_engine::Layout::SameLine(0, 4.0f * sm);
     if (media_engine::ImGuiWidget::Button(L.Get("log_clear").c_str(), 0, 22.0f * sm)) {
         log_clear_anchor_ = GetLogRingSink()->last_formatted().size();
+    }
+    media_engine::Layout::SameLine(0, 4.0f * sm);
+    if (media_engine::ImGuiWidget::Button(L.Get("log_open_dir").c_str(), 0, 22.0f * sm)) {
+        // 打开日志文件所在目录（settings.json 的 log_dir；空 = 默认 ~/.prosophor/log）
+        const std::string& log_dir = ProsophorConfig::GetInstance().log_dir;
+        Platform::OpenWithDefault(log_dir.empty() ? ExpandHome("~/.prosophor/log") : log_dir);
     }
 
     // ---- Read from ring buffer ----

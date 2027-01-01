@@ -50,6 +50,10 @@ inline SessionType SessionTypeFromString(const std::string& s) {
 struct RenderSnapshot {
     std::string session_id;
     std::string role_id;
+    std::string provider;                 // 当前会话的 provider 名（含会话级 override）
+    std::string model;                    // 当前会话的模型名（含会话级 override）
+    int turn_count = 0;                   // 会话累计轮数（用户消息数，含历史全量）
+    int step_count = 0;                   // 会话累计步数（assistant 回复/工具步数，含历史全量）
     AgentRuntimeState state = AgentRuntimeState::IDLE;
     std::string state_message;
     std::vector<MessageSchema> messages;

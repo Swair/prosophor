@@ -21,15 +21,23 @@ public:
                           const std::string& provider,
                           const std::string& model);
 
-    /// Update TTS voice/backend in the role's JSON file on disk.
+    /// Update TTS voice/backend_id (provider) in the role's JSON file on disk.
     static bool SaveTtsVoice(const std::string& role_id,
                              const std::string& voice,
-                             const std::string& backend);
+                             const std::string& backend_id);
 
-    /// Hot-switch all running sessions for the given role to the new TTS voice.
+    /// Hot-switch all running sessions for the given role to the new TTS voice/backend_id.
     static void HotSwitchTtsVoice(const std::string& role_id,
                                   const std::string& voice,
-                                  const std::string& backend);
+                                  const std::string& backend_id);
+
+    /// Update TTS style ("", "sing", "rap") in the role's JSON file on disk.
+    static bool SaveTtsStyle(const std::string& role_id,
+                             const std::string& style);
+
+    /// Hot-switch all running sessions for the given role to the new TTS style.
+    static void HotSwitchTtsStyle(const std::string& role_id,
+                                  const std::string& style);
 
     /// Save an arbitrary string field (e.g. "description", "soul") to the role JSON.
     /// Returns true if the file was actually changed.

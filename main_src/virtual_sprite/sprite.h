@@ -49,7 +49,7 @@ class Sprite : public Noncopyable {
     const std::string& GetSessionId() const { return session_id_; }
     const std::string& GetName() const { return name_; }
     const std::string& GetRoleId() const { return effective_role_id_; }
-    const std::string& GetTtsBackend() const { return role_tts_backend_; }
+    const std::string& GetTtsBackendId() const { return role_tts_backend_id_; }
     const std::string& GetTtsVoice() const { return role_tts_voice_; }
 
     /// Agent state → pet animation
@@ -160,9 +160,11 @@ class Sprite : public Noncopyable {
     std::unique_ptr<SpeechBubble> speech_bubble_;
 
     // ── TTS ──
+    // 空 = 用配置默认（settings.tts.default_backend_id / provider 默认 voice），解析在 VoiceInteraction
     prosophor::voice::TtsChunker tts_chunker_;
-    std::string role_tts_backend_ = "edge-tts";
-    std::string role_tts_voice_ = "zh-CN-XiaoxiaoNeural";
+    std::string role_tts_backend_id_;
+    std::string role_tts_voice_;
+    std::string role_tts_style_;   // ""=正常朗读，"sing"=唱歌，"rap"=说唱（lvdou）
 
     // ── Voice I/O (ASR) ──
     SteadyClock::TimePoint last_intermediate_time_;

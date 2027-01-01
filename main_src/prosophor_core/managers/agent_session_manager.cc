@@ -122,12 +122,31 @@ const AgentRole* AgentSessionManager::GetRole(const std::string& role_id) const 
     return it != roles_.end() ? &it->second : nullptr;
 }
 
-std::optional<std::pair<std::string, std::string>>
+std::optional<AgentSessionManager::RoleTtsInfo>
 AgentSessionManager::GetRoleTtsConfig(const std::string& role_id) const {
     std::lock_guard<std::mutex> lock(mutex_);
     auto it = roles_.find(role_id);
     if (it == roles_.end()) return std::nullopt;
-    return std::make_pair(it->second.tts_backend, it->second.tts_voice);
+    return RoleTtsInfo{it->second.tts_backend_id, it->second.tts_voice,
+                       it->second.tts_style};
+}
+
+void AgentSessionManager::UpdateRoleTtsConfig(const std::string& role_id,
+                                              const std::string& backend_id,
+                                              const std::string& voice) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = roles_.find(role_id);
+    if (it == roles_.end()) return;
+    if (!backend_id.empty()) it->second.tts_backend_id = backend_id;
+    if (!voice.empty()) it->second.tts_voice = voice;
+}
+
+void AgentSessionManager::UpdateRoleTtsStyle(const std::string& role_id,
+                                             const std::string& style) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = roles_.find(role_id);
+    if (it == roles_.end()) return;
+    it->second.tts_style = style;
 }
 
 std::string AgentSessionManager::GetRoleProviderName(const std::string& role_id) const {

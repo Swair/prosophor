@@ -8,6 +8,8 @@
 #include "media/texture/imgui_widget.h"
 #include "media/texture/colors.h"
 
+#include <cstring>
+
 // 所有 ImGui 依赖都隐藏在实现文件中
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -132,6 +134,8 @@ struct InputText::Impl {
     bool enter_returns_true_ = false; // Enter 键返回 true
     bool enter_pressed_ = false;    // Enter 是否被按下
     bool text_pending_ = false;     // SetText 后待同步进 ImGui 编辑态
+    bool multiline_ = false;        // 多行输入框
+    float multiline_height_ = 36.0f; // 多行输入框高度
 };
 
 /**
@@ -199,6 +203,11 @@ void InputText::SetEnterReturnsTrue(bool enable) {
     impl_->enter_returns_true_ = enable;
 }
 
+void InputText::SetMultiline(bool enable, float height) {
+    impl_->multiline_ = enable;
+    impl_->multiline_height_ = height > 0.0f ? height : 36.0f;
+}
+
 /**
  * @brief 检查 Enter 键是否被按下
  * @return true 表示 Enter 被按下
@@ -239,8 +248,26 @@ bool InputText::Render(float pos_x, float pos_y) {
         impl_->text_pending_ = false;
     }
 
-    bool changed = ImGui::InputText(impl_->label_.c_str(), impl_->buffer_.data(),
-                                    impl_->buffer_.size(), flags);
+    bool changed = false;
+    if (impl_->multiline_) {
+        // 多行输入：Shift+Enter 换行，单独 Enter = 提交（去掉刚插入的换行符）
+        changed = ImGui::InputTextMultiline(
+            impl_->label_.c_str(), impl_->buffer_.data(), impl_->buffer_.size(),
+            ImVec2(ImGui::CalcItemWidth(), impl_->multiline_height_), flags);
+        if (impl_->enter_returns_true_ && ImGui::IsItemActive() &&
+            ImGui::IsKeyPressed(ImGuiKey_Enter, false) && !ImGui::GetIO().KeyShift) {
+            size_t len = std::strlen(impl_->buffer_.data());
+            while (len > 0 && (impl_->buffer_[len - 1] == '\n' || impl_->buffer_[len - 1] == '\r')) {
+                impl_->buffer_[len - 1] = '\0';
+                --len;
+            }
+            impl_->enter_pressed_ = true;
+            changed = true;
+        }
+    } else {
+        changed = ImGui::InputText(impl_->label_.c_str(), impl_->buffer_.data(),
+                                   impl_->buffer_.size(), flags);
+    }
 
     if (bg_color_.a > 0) {
         ImGui::PopStyleColor();
@@ -250,7 +277,8 @@ bool InputText::Render(float pos_x, float pos_y) {
         if (impl_->on_text_changed_) {
             impl_->on_text_changed_(std::string(impl_->buffer_.data()));
         }
-        if (impl_->enter_returns_true_ && ImGui::IsItemDeactivatedAfterEdit()) {
+        if (impl_->enter_returns_true_ && !impl_->multiline_ &&
+            ImGui::IsItemDeactivatedAfterEdit()) {
             impl_->enter_pressed_ = true;
         }
         return true;
@@ -513,6 +541,12 @@ bool ImGuiWidget::InvisibleButton(const char* id, float w, float h) {
 
 void ImGuiWidget::GetItemRectSize(float* w, float* h) {
     ImVec2 size = ImGui::GetItemRectSize();
+    if (w) *w = size.x;
+    if (h) *h = size.y;
+}
+
+void ImGuiWidget::GetTextSize(const char* text, float* w, float* h) {
+    const ImVec2 size = ImGui::CalcTextSize(text != nullptr ? text : "");
     if (w) *w = size.x;
     if (h) *h = size.y;
 }
@@ -964,8 +998,11 @@ void Menu::End() {
     ImGui::EndMenu();
 }
 
-bool ImGuiWidget::Selectable(const char* label, bool selected, float width) {
-    return ImGui::Selectable(label, selected, 0, ImVec2(width, 0));
+bool ImGuiWidget::Selectable(const char* label, bool selected, float width,
+                             bool keep_popup_open) {
+    return ImGui::Selectable(label, selected,
+                             keep_popup_open ? ImGuiSelectableFlags_NoAutoClosePopups : 0,
+                             ImVec2(width, 0));
 }
 
 void ImGuiWidget::SetClipboardText(const char* text) {

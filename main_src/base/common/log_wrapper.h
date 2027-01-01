@@ -23,7 +23,8 @@ inline std::shared_ptr<spdlog::sinks::ringbuffer_sink_mt> GetLogRingSink() {
     return sink;
 }
 
-inline void InitLog(const std::string& level = "info") {
+inline void InitLog(const std::string& level = "info",
+                    const std::string& log_dir = "") {
     static const std::unordered_map<std::string, spdlog::level::level_enum> kLevelMap = {
         {"trace", spdlog::level::trace},
         {"debug", spdlog::level::debug},
@@ -38,11 +39,15 @@ inline void InitLog(const std::string& level = "info") {
 
     std::vector<spdlog::sink_ptr> sinks;
     sinks.push_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
-    sinks.push_back(GetLogRingSink());
+    // 日志面板（ring buffer）只保留 WARN 及以上（告警/错误/严重），避免 INFO/DEBUG 刷屏
+    auto ring_sink = GetLogRingSink();
+    ring_sink->set_level(spdlog::level::warn);
+    sinks.push_back(ring_sink);
 
-// Always write log files to ~/.prosophor/log/log-YYYYMMDD.txt
-    std::string log_dir = ExpandHome("~/.prosophor/log");
-    EnsureDirectory(log_dir);
+    // 日志文件目录：settings.json 的 log_dir（空 = 默认 ~/.prosophor/log），文件名 log-YYYYMMDD-HHMMSS.txt
+    std::string resolved_log_dir =
+        log_dir.empty() ? ExpandHome("~/.prosophor/log") : ExpandHome(log_dir);
+    EnsureDirectory(resolved_log_dir);
     auto now_t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     std::tm tm;
 #if defined(_WIN32)
@@ -52,7 +57,7 @@ inline void InitLog(const std::string& level = "info") {
 #endif
     char buf[20];
     std::strftime(buf, sizeof(buf), "%Y%m%d-%H%M%S", &tm);
-    std::string log_file = log_dir + "/log-" + buf + ".txt";
+    std::string log_file = resolved_log_dir + "/log-" + buf + ".txt";
     sinks.push_back(std::make_shared<spdlog::sinks::basic_file_sink_mt>(log_file, true));
 
     auto logger = std::make_shared<spdlog::logger>("prosophor", sinks.begin(), sinks.end());

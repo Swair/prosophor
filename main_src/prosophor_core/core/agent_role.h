@@ -28,9 +28,9 @@ struct AgentRole {
     std::string description;           // 角色描述
     std::string sprite_id;           // 指向 petdex-sprites 的精灵 id（SDL 模式用，TUI 忽略）
     std::string sprite_assets_dir;   // 精灵资源目录（非空时优先于 sprite_id 的 petdex 查找）
-    std::string tts_backend;
-    std::string tts_voice;
-    bool tts_auto_start = false;
+    std::string tts_backend_id;       // role.tts.backend_id：选 settings.tts_providers 里的 provider
+    std::string tts_voice;            // role.tts.voice；"none" = 该角色不播报
+    std::string tts_style;            // role.tts.style：""=正常朗读，"sing"=唱歌，"rap"=说唱（lvdou）
 
     // === Provider 配置（角色可绑定专属 Provider）===
     std::string provider_prot;          // ""=使用全局默认，或指定"anthropic"/"ollama"/"deepseek"

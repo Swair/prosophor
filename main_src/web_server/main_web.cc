@@ -35,7 +35,7 @@ int main(int argc, char* argv[]) {
     }
 
     const auto& config = ProsophorConfig::GetInstance();
-    InitLog(config.log_level);
+    InitLog(config.log_level, config.log_dir);
     LOG_DEBUG("Prosophor Web v{}", PROSOPHOR_VERSION);
 
     // 单实例检查:与桌面共用锁会互斥(无法同机共存),web 跳过 IsAlreadyRunning,

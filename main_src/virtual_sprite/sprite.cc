@@ -86,8 +86,9 @@ bool Sprite::Create() {
 
     // Load role TTS config once (doesn't change at runtime)
     if (auto tts = engine.GetRoleTtsConfig(effective_role)) {
-        if (!tts->backend.empty()) role_tts_backend_ = tts->backend;
+        if (!tts->backend_id.empty()) role_tts_backend_id_ = tts->backend_id;
         if (!tts->voice.empty()) role_tts_voice_ = tts->voice;
+        role_tts_style_ = tts->style;
     }
 
     // ── Pet loading (textures tied to this sprite window's renderer) ──
@@ -569,8 +570,9 @@ void Sprite::HandleAgentOutput(AgentRuntimeState state, const std::string& role_
     if (state == AgentRuntimeState::STREAM_CONTENT_START) {
         // 每轮重新读角色 TTS：设置面板热切换或 /role 后立即生效
         if (auto tts = AgentEngine::GetInstance().GetRoleTtsConfig(role_id)) {
-            if (!tts->backend.empty()) role_tts_backend_ = tts->backend;
+            if (!tts->backend_id.empty()) role_tts_backend_id_ = tts->backend_id;
             if (!tts->voice.empty()) role_tts_voice_ = tts->voice;
+            role_tts_style_ = tts->style;
         }
         tts_chunker_.Reset();   // 新一轮正文：丢弃上一轮残留
     }
@@ -586,7 +588,8 @@ void Sprite::HandleAgentOutput(AgentRuntimeState state, const std::string& role_
                        state == AgentRuntimeState::STREAM_MODE_COMPLETE);
     const std::string ready = tts_chunker_.TakeReady(done);
     if (!ready.empty()) {
-        VoiceEngine::GetInstance().Speak(ready, role_tts_backend_, role_tts_voice_);
+        VoiceEngine::GetInstance().Speak(ready, role_tts_backend_id_, role_tts_voice_,
+                                         role_tts_style_);
     }
 }
 

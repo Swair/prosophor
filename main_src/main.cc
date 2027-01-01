@@ -41,7 +41,7 @@ int main(int argc, char* argv[]) {
     }
 
     const auto& config = prosophor::ProsophorConfig::GetInstance();
-    prosophor::InitLog(config.log_level);
+    prosophor::InitLog(config.log_level, config.log_dir);
     LOG_DEBUG("Prosophor v{}", PROSOPHOR_VERSION);
 
     int exit_code = 0;

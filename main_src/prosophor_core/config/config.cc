@@ -515,6 +515,56 @@ RobotControlConfig RobotControlConfig::FromJson(const nlohmann::json& json) {
     return config;
 }
 
+nlohmann::ordered_json CameraConfig::ToJson() const {
+    nlohmann::ordered_json json;
+    json["device"] = device;
+    json["output_dir"] = output_dir;
+    json["interval_ms"] = interval_ms;
+    json["perception_interval_ms"] = perception_interval_ms;
+    json["idle_interval_ms"] = idle_interval_ms;
+    json["timeout_ms"] = timeout_ms;
+    json["keep_frames"] = keep_frames;
+    return json;
+}
+
+nlohmann::ordered_json MealConfig::ToJson() const {
+    nlohmann::ordered_json json;
+    json["announce"] = announce;
+    nlohmann::ordered_json windows_json = nlohmann::ordered_json::array();
+    for (const auto& window : windows) {
+        nlohmann::ordered_json window_json;
+        window_json["name"] = window.name;
+        window_json["start"] = window.start;
+        window_json["end"] = window.end;
+        windows_json.push_back(std::move(window_json));
+    }
+    json["windows"] = std::move(windows_json);
+    return json;
+}
+
+nlohmann::ordered_json NutribotConfig::ToJson() const {
+    nlohmann::ordered_json json;
+    json["member_store_dir"] = member_store_dir;
+    json["nutrition_file"] = nutrition_file;
+    json["wake_words"] = wake_words;
+    json["wake_ack_text"] = wake_ack_text;
+    json["awake_window_ms"] = awake_window_ms;
+    json["thinking_fillers"] = thinking_fillers;
+    json["vision_fillers"] = vision_fillers;
+    return json;
+}
+
+nlohmann::ordered_json RobotControlConfig::ToJson() const {
+    nlohmann::ordered_json json;
+    // FromJson 读 "control_enabled"，往返保持一致
+    json["control_enabled"] = enabled;
+    json["base_url"] = base_url;
+    json["default_speed"] = default_speed;
+    json["move_pulse_ms"] = move_pulse_ms;
+    json["command_timeout_ms"] = command_timeout_ms;
+    return json;
+}
+
 WebConfig WebConfig::FromJson(const nlohmann::json& json) {
     WebConfig config;
     config.enabled        = json.value("enabled", false);
@@ -620,6 +670,14 @@ ProsophorConfig ProsophorConfig::FromJson(const nlohmann::json& json) {
 
     ProsophorConfig config;
     config.log_level = expanded.value("log_level", expanded.value("logLevel", "info"));
+    // Windows 下兼容 MSYS 风格路径（/e/ai_ws/... → E:\ai_ws\...）；空/未配置 = 默认 ~/.prosophor/log
+    {
+        std::string log_dir_value = ExpandHome(expanded.value("log_dir", config.log_dir));
+        if (!log_dir_value.empty() && log_dir_value[0] != '~') {
+            log_dir_value = Platform::NormalizePath(log_dir_value);
+        }
+        config.log_dir = log_dir_value;
+    }
     // default_role can be string (backwards compat) or array of strings
     if (expanded.contains("default_role") && expanded["default_role"].is_array()) {
         config.default_role = expanded["default_role"].get<std::vector<std::string>>();
@@ -696,25 +754,42 @@ ProsophorConfig ProsophorConfig::FromJson(const nlohmann::json& json) {
     if (expanded.contains("skills") && expanded["skills"].is_object()) {
         config.skills = SkillsConfig::FromJson(expanded["skills"]);
     }
-    if (expanded.contains("tts") && expanded["tts"].is_object()) {
-        config.tts = TtsConfig::FromJson(expanded["tts"]);
-    }
-    if (expanded.contains("asr") && expanded["asr"].is_object()) {
-        config.asr = AsrConfig::FromJson(expanded["asr"]);
-    }
-    if (expanded.contains("voice") && expanded["voice"].is_object()) {
+    // 语音：tts/asr 收拢在 voice 段下；兼容旧版顶层 tts/asr
+    const bool has_voice = expanded.contains("voice") && expanded["voice"].is_object();
+    if (has_voice) {
         config.voice = VoiceConfig::FromJson(expanded["voice"]);
     }
-    if (expanded.contains("camera") && expanded["camera"].is_object()) {
-        config.camera = CameraConfig::FromJson(expanded["camera"]);
+    if (has_voice && expanded["voice"].contains("tts") && expanded["voice"]["tts"].is_object()) {
+        config.tts = TtsConfig::FromJson(expanded["voice"]["tts"]);
+    } else if (expanded.contains("tts") && expanded["tts"].is_object()) {
+        config.tts = TtsConfig::FromJson(expanded["tts"]);
     }
-    if (expanded.contains("meal") && expanded["meal"].is_object()) {
-        config.meal = MealConfig::FromJson(expanded["meal"]);
+    if (has_voice && expanded["voice"].contains("asr") && expanded["voice"]["asr"].is_object()) {
+        config.asr = AsrConfig::FromJson(expanded["voice"]["asr"]);
+    } else if (expanded.contains("asr") && expanded["asr"].is_object()) {
+        config.asr = AsrConfig::FromJson(expanded["asr"]);
     }
-    if (expanded.contains("nutribot") && expanded["nutribot"].is_object()) {
+    // nutribot：camera/meal/robot 收拢在 nutribot 段下；兼容旧版顶层 camera/meal/robot
+    const bool has_nutribot = expanded.contains("nutribot") && expanded["nutribot"].is_object();
+    if (has_nutribot) {
         config.nutribot = NutribotConfig::FromJson(expanded["nutribot"]);
     }
-    if (expanded.contains("robot") && expanded["robot"].is_object()) {
+    if (has_nutribot && expanded["nutribot"].contains("camera") &&
+        expanded["nutribot"]["camera"].is_object()) {
+        config.camera = CameraConfig::FromJson(expanded["nutribot"]["camera"]);
+    } else if (expanded.contains("camera") && expanded["camera"].is_object()) {
+        config.camera = CameraConfig::FromJson(expanded["camera"]);
+    }
+    if (has_nutribot && expanded["nutribot"].contains("meal") &&
+        expanded["nutribot"]["meal"].is_object()) {
+        config.meal = MealConfig::FromJson(expanded["nutribot"]["meal"]);
+    } else if (expanded.contains("meal") && expanded["meal"].is_object()) {
+        config.meal = MealConfig::FromJson(expanded["meal"]);
+    }
+    if (has_nutribot && expanded["nutribot"].contains("robot") &&
+        expanded["nutribot"]["robot"].is_object()) {
+        config.robot = RobotControlConfig::FromJson(expanded["nutribot"]["robot"]);
+    } else if (expanded.contains("robot") && expanded["robot"].is_object()) {
         config.robot = RobotControlConfig::FromJson(expanded["robot"]);
     }
     if (expanded.contains("web") && expanded["web"].is_object()) {
@@ -1040,6 +1115,7 @@ nlohmann::ordered_json ProsophorConfig::ToJson() const {
 
     json["default_role"] = default_role;
     json["log_level"] = log_level;
+    json["log_dir"] = log_dir;
     json["enable_summary"] = enable_summary;
     json["sprite_assets_dir"] = sprite_assets_dir;
     json["workspace_path"] = workspace_path;
@@ -1149,10 +1225,18 @@ nlohmann::ordered_json ProsophorConfig::ToJson() const {
     }
     json["llm_providers"] = llm_providers_json;
 
-    // Serialize voice sections fully：设置面板 Save 不能丢失 asr/voice 或新后端键
-    json["tts"] = tts.ToJson();
-    json["asr"] = asr.ToJson();
-    json["voice"] = voice.ToJson();
+    // 语音：tts/asr 收拢在 voice 段下（voice 是语音总配置）
+    nlohmann::ordered_json voice_json = voice.ToJson();
+    voice_json["tts"] = tts.ToJson();
+    voice_json["asr"] = asr.ToJson();
+    json["voice"] = voice_json;
+
+    // nutribot：camera/meal/robot 收拢在 nutribot 段下
+    nlohmann::ordered_json nutribot_json = nutribot.ToJson();
+    nutribot_json["camera"] = camera.ToJson();
+    nutribot_json["meal"] = meal.ToJson();
+    nutribot_json["robot"] = robot.ToJson();
+    json["nutribot"] = nutribot_json;
 
     // Serialize security
     nlohmann::ordered_json security_json;

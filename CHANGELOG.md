@@ -1,5 +1,54 @@
 # Changelog
 
+## [Unreleased] — 2027-01-01 绿豆 TTS（lvdou 变声）+ TTS/ASR provider 池重构 + 输入行选择器 + 配置分层
+
+本期重点：新增纯 CPU 自包含的「绿豆 TTS」本地后端（89KB 模型 + 芝麻 G2P，11 种变声预设 + 8 个变声旋钮，支持唱歌/说唱与 WAV 导出）；TTS/ASR 配置重构为按 backend_id 索引的 provider 池（`tts_providers` / `asr_providers`，旧扁平段自动迁移），`voice` 段收拢 tts/asr、`nutribot` 段收拢 camera/meal/robot，新增 `log_dir`；主聊天输入行改为两行布局并新增 DSH 风格选择器（模型+推理等级 / 权限模式 / TTS 提供商+音色 / TTS 风格）；Provider 面板可拉取远端可用模型；移除「状态」面板，日志面板只保留告警以上。
+
+### 绿豆 TTS（`base/voice_interaction/providers/tts/lvdou_tts_provider.*`）
+- **内嵌推理引擎**：vendored 两个单文件 C++ 引擎（di404/lvdou-tts 绿豆 TTS + di404/zhima-tts 芝麻 G2P），纯 CPU、无第三方依赖，输出 24 kHz 单声道 PCM；`汉字 → 拼音` 由 10KB `.zg2u` 模型完成，纯拼音文本可直接合成；模型 `lvdou-89kb.lvd` + `g2p.zg2u` 随仓库提供（`config/.prosophor/models/lvdou/`）；CMake 对该 TU 关闭告警（vendored 第三方代码）
+- **变声旋钮**：`LvdouVoiceParams`（speed / pitch / range / tract / cord / air / shake / crowd）；`ApplyLvdouVoicePreset` 支持 11 个内置预设（lvdou 原声 / whisper 悄悄话 / robot / child / uncle / giant / elf / drama / sleepy / cold / crowd，也接受中文名），`RandomizeLvdouVoice` 随机一组旋钮；配置里显式写出的非默认旋钮覆盖 preset 模板值
+- **style 唱歌 / 说唱**：`TtsRequest.style` 新增 `"sing"` / `"rap"`（lvdou 支持，其余后端忽略）；可无文本（用内置歌词 / 说唱词）；合成时 role 级 `voice` 可传 preset id / 中文名 / `random`（未知值回退 provider 默认音色）；`TtsCacheKey` 增加 `style` 维度；播报净化对 style 非空跳过
+- **工厂**：`TtsProviderFactory` 所有形态都注册 `lvdou`；`AvailableBackends()` 改为返回全部已编译后端（此前只返回第一个）
+- **TTS 面板**（`tts_view.cc`）：lvdou 段新增 preset 下拉（中文标签）+ 🎲 随机 + 8 个旋钮滑条 + crowd 人数；试听行新增「唱歌 / 说唱 / 下载 WAV」按钮；`TtsExporter` 后台线程按默认后端合成 WAV 存 `<BaseDir>/tts_output/tts-YYYYMMDD-HHMMSS.wav` 并调系统默认播放器打开，状态显示在面板上；修正手动滚动（`Scroll::GetY` 偏移）
+
+### TTS/ASR provider 池重构
+- **配置结构**（`voice_config.h/cc`）：`TtsConfig { enabled, default_backend_id, tts_providers }`、`AsrConfig { enabled, push_to_talk, backend_id, asr_providers, ... }`；新增 `TtsProviderConfig`（default_voice / voice_list / model_dir / speaker_id / speed / num_threads / timeout_ms + lvdou 旋钮）与 `AsrProviderConfig`（model_dir / num_threads / prefer_fp32 + aidvoice echo_ms / timeout_ms / reuse_instance）；`ToJson(backend_id)` 只写该 provider 相关字段，未知 provider 非默认字段原样回写；`OrderedTtsProviders` / `OrderedAsrProviders` 固定序列化与 UI 顺序
+- **旧配置迁移**：旧扁平 `tts` / `asr` 段自动迁移为 provider 池（`MigrateLegacyTtsProviders` / `MigrateLegacyAsrProviders`）；废弃的 `gs_*`（GPT-SoVITS）字段丢弃；`"none"` 不再并入 `voice_list`（仍是 role 级静音哨兵）；`default_backend_id` 默认 `edge-tts`
+- **VoiceInteraction**：`tts_providers_` 多 provider 池；Init 只创建当前构建已编译的后端（跨平台共用配置里的未编译项静默跳过）；未预建后端按配置池懒创建（`EnsureTtsProviderLocked`）；新增 `ReloadTts()` 热重载（置换 `config_.tts`、重建 provider 池、清 TTS 缓存）；`SpeechRequest.backend` → `backend_id` 并新增 `style`；`Speak` 读 `tts.enabled` 加锁
+- **VoiceEngine**：`Speak` 新增 `style` 参数，空 backend_id / voice = 用配置默认；每次播报前 `SyncTtsConfig()` 比对 `tts.ToJson()` 签名，面板改了默认后端 / 变声参数即热重载
+- **Role**：`AgentRole::tts_backend` → `tts_backend_id`，新增 `tts_style`，移除 `tts_auto_start`；角色 JSON 读 `tts.backend_id`（兼容旧键 provider / backend）与 `tts.style`；`RoleConfigManager::SaveTtsVoice` 写 `backend_id` 并清理旧键，新增 `SaveTtsStyle` / `HotSwitchTtsStyle`；`HotSwitchTtsVoice` / `HotReload` 同步 `roles_` 表（修会话级 override 副本导致 UI 读到旧值）；`Sprite` 每次 `STREAM_CONTENT_START` 重读角色 TTS（backend_id / voice / style），默认值改为空（走配置默认）
+- **工厂**：`TtsProviderFactory::CreateProvider(backend_id, config)`；`AsrProviderFactory` 从 `asr_providers[backend_id]` 取参数（`SherpaAsrProvider` 改为 `(AsrConfig, AsrProviderConfig)`）；`AgentEngine::RoleTtsConfig` 增加 `style`
+- **面板适配**：TTS 面板按 provider 池逐段展示参数；ASR 面板按所选后端展示 sherpa-onnx / aidvoice 参数；Settings 窗口与角色面板的角色 TTS 改为 backend_id 下拉 + 跟随该 provider 的 voice_list（末尾 none）；角色 JSON 全部补 `tts.backend_id: "sherpa-onnx"`（ayaka 的 `backend: edge-tts` 一并迁移）
+
+### 配置分层
+- **voice / nutribot 收拢**（`config.cc/h`）：`voice.tts` / `voice.asr` 收拢在 `voice` 段下；`nutribot.camera` / `nutribot.meal` / `nutribot.robot` 收拢在 `nutribot` 段下；旧顶层写法读取兼容、保存迁移；新增 `CameraConfig/MealConfig/NutribotConfig/RobotControlConfig::ToJson`（此前保存会丢段）
+- **log_dir**：顶层新增 `log_dir`（默认 `~/.prosophor/log`）；`InitLog(level, log_dir)` 写日志 `log-YYYYMMDD-HHMMSS.txt`；Windows 下兼容 MSYS 风格路径（`/e/...` → `E:\...`，`Platform::NormalizePath`）；install 排除 `log` 目录（避免开发日志被复制/占用）
+- **文档**：`docs/配置说明.md` 全面更新（voice/nutribot 收拢、log_dir、tts_providers 池、lvdou 预设表与变声旋钮表、asr_providers 池、role.tts `backend_id` 继承规则）
+
+### 输入行选择器（`media_engine::InputPanel` + `chat_view.cc`）
+- **两行布局**：高度 ≥68 时上行多行输入框占满（`SetMultilineInput`，44px；Shift+Enter 换行、Enter 提交），下行左组附件/粘贴/左选择器、右组右对齐选择器 + 麦克风 + 发送；按钮宽度按上帧实测（emoji 宽度差异大）；状态文本（流式 `N tok/s`）在左右两组之间居中；输入区高度 56 → 100（`LayoutConfig`）
+- **选择器 API**：`SetPopupSelector(id, chip_label, on_popup, width, align_right)` / `SetActionButton`（直接回调）/ `RequestPopupReopen`（内容变高后重开重定位）；`SetSendLabel`（发送按钮文案跟随 i18n，语言切换即时生效）；粘贴按钮图标改为 📋
+- **模型 + 推理等级**（右侧 chip `model · effort ▾` 弹层）：列出全部 provider 模型（`[provider] model` 去重）+ low/medium/high；选模型写角色（`SaveModel` + `HotSwitch`，无角色时 `AgentEngine::SwitchSessionModel` 会话级 override），推理等级写 `llm.reasoning_effort` + 热重载
+- **权限模式**（🛡/🔓/🔒 图标弹层）：auto / bypass / ask，写 `security.permission_level` + `PermissionManager::SetMode` + 保存配置
+- **TTS**（🔊 图标弹层）：provider 列表（`›` 展开音色）+ 当前 provider 的音色（edge-tts voice_list / lvdou 预设）+「无（静音）」；写 role 并热切换，切换 provider 自动选合法音色
+- **随机音色**（🎲 动作按钮）：随机挑一个 lvdou 预设写回 role；**TTS 风格**（🎵/🎶/🎙 弹层）：正常朗读 / 唱歌 / 说唱（`SaveTtsStyle` + `HotSwitchTtsStyle`）
+- **Widget 扩展**：`ImGuiWidget::GetTextSize`；`Selectable(..., keep_popup_open)`（`NoAutoClosePopups`）；`InputText::SetMultiline`；移除右下角 tok/s 徽章（`RenderTokenSpeed`）
+
+### Provider 面板：拉取可用模型
+- `ProviderEntryCard` 新增 `provider_name` 参数；`ModelFetchPool` 后台线程 + 缓存（key = provider|base_url）请求模型列表：openai `.../models`（Bearer）、anthropic `.../models`（x-api-key + anthropic-version）、ollama `/api/tags`；解析 `data[].id` / `models[].name`
+- 「获取可用模型」按钮；加载中 / 失败原因 / 可用模型滚动列表（点击加入 models，已存在打 ✓）；条目卡片底色改为每帧取 `SurfaceCard`
+
+### 会话快照与性能观测
+- **RenderSnapshot** 新增 `provider` / `model` / `turn_count` / `step_count`（按全量历史统计轮/步）
+- **快照不加会话锁**（`agent_session.cc/h`）：role / provider / model 走轻量快照（`role_info_mutex_`），`GetSnapshot()` 不再等 worker 整轮 Loop 持有的 `session_mutex_`（UI 每帧取快照不再被阻塞）；`SetRole` / `ApplyProviderOverride` 刷新快照
+- **AgentEngine**：新增 `SwitchSessionModel(session_id, provider, model)`（会话级 override，不写角色文件）与 `GetRoleReasoningEffort(role_id)`
+- **perf 日志**：主聊天窗渲染帧 >30ms 打 `[perf] slow chat frame`；提交回调耗时 `[perf] submit callback`
+
+### 日志面板与其他
+- 日志 ring sink 限级 WARN+（只留告警/错误/严重，避免 INFO/DEBUG 刷屏）；Logs 面板过滤按钮只剩「告警 / 错误」，新增「打开目录」按钮（打开 `log_dir`）
+- 移除「状态」面板：删除 `panels/status_view.cc`、`NavItem::Status`、侧栏项与 `nav_status` / `view_status` i18n 键
+- 新增角色 `nutribot_perception.json`：NutriBot 周期看菜专用（无工具、严格 JSON 提取，aidgen Qwen3-VL-8B）
+
 ## [Unreleased] — 2026-12-13 双主题体系（经典 / 现代玻璃）+ SDL/Web 界面焕新
 
 本期重点：媒体引擎引入运行时主题体系（经典暖色 / 现代浅色玻璃），SDL 侧组件全面改用语义色并支持即时切换；侧栏新增主题按钮并持久化到配置；Web 前端重写为玻璃拟态设计 token，经典主题可完整回退到原版深色；Win11 原生窗口圆角与标题栏配色跟随主题。

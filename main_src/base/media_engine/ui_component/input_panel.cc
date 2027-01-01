@@ -11,6 +11,7 @@
 
 #include "imgui_widget.h"
 #include "media/media_core.h"
+#include "time_wrapper.h"   // base/common（media_engine 的 include 根含 ../common）
 
 namespace media_engine {
 
@@ -51,12 +52,14 @@ InputPanel::InputPanel(float x, float y, float width, float height)
     attach_button_->SetHoveredColor(Colors::BlueLight);
     attach_button_->SetActiveColor(Colors::AccentMuted);
 
-    paste_button_ = std::make_unique<Button>("V", [this]() { PasteClipboardImage(); });
+    paste_button_ = std::make_unique<Button>("\xf0\x9f\x93\x8b", [this]() {  // 📋 粘贴剪贴板图片
+        PasteClipboardImage();
+    });
     paste_button_->SetBgColor(Colors::AccentSoft);
     paste_button_->SetHoveredColor(Colors::BlueLight);
     paste_button_->SetActiveColor(Colors::AccentMuted);
 
-    send_button_ = std::make_unique<Button>("Send", [this]() { SubmitCurrentInput(); });
+    send_button_ = std::make_unique<Button>(send_label_, [this]() { SubmitCurrentInput(); });
     send_button_->SetBgColor(Colors::Accent);
     send_button_->SetHoveredColor(Colors::AccentHover);
     send_button_->SetActiveColor(Colors::AccentActive);
@@ -123,9 +126,7 @@ bool InputPanel::PasteClipboardImage() {
     std::error_code ec;
     std::filesystem::create_directories(directory, ec);
 
-    const auto now = std::chrono::system_clock::now().time_since_epoch();
-    const auto millis =
-        std::chrono::duration_cast<std::chrono::milliseconds>(now).count();
+    const auto millis = prosophor::SystemClock::GetCurrentTimeMillis();
     const std::filesystem::path path =
         directory / ("clipboard_" + std::to_string(millis) + ".png");
     if (!MediaCore::Instance().ReadClipboardImageToPng(path.string())) {
@@ -214,44 +215,192 @@ void InputPanel::RenderContent() {
     }
 
     float cx = x_ + padding_;
-    float input_text_h = 20.0f;
-    float cy = y_ + (height_ - input_text_h) / 2.0f;
-
+    const float input_text_h = multiline_input_ ? multiline_input_h_ : 20.0f;
     float content_w = width_ - padding_ * 2.0f;
-    float input_w = content_w * input_ratio_;
-    float kBtnW = (content_w - input_w) / 4.0f;
     constexpr float kBtnSpacing = 4.0f;
-    if (kBtnW > 30.0f) kBtnW = 30.0f;
-
-    // 按钮宽度不足时让输入框让位，至少保证按钮可点击
-    if (kBtnW < 16.0f) {
-        kBtnW = 16.0f;
-        input_w = content_w - kBtnW * 4.0f - kBtnSpacing * 3.0f;
-    }
+    const float btn_w = 30.0f;
 
     auto _round = ScopedStyleVar::FrameRounding(Theme::IsClassic() ? 6.0f : 8.0f);
-    ScopedItemWidth _(input_w);
-    input_text_->Render(cx, cy);
+
+    // 选择器是否显示：chip_label 非空
+    auto selector_visible = [](const Selector& sel) {
+        return !sel.chip_label.empty();
+    };
+
+    // 渲染一个选择器：DSH 风格弹层（chip/图标 + popup）或动作按钮（点击直接回调）
+    auto render_selector = [](Selector& sel) {
+        auto _w = ScopedItemWidth(sel.width);
+        const std::string button_label = sel.chip_label + "##input_chip_" + sel.id;
+        if (!sel.on_popup) {
+            if (ImGuiWidget::Button(button_label.c_str(), sel.width, 0)) {
+                if (sel.on_click) sel.on_click();
+            }
+            return;
+        }
+        const std::string popup_id = "##input_popup_" + sel.id;
+        if (sel.reopen) {
+            sel.reopen = false;
+            Popup::Open(popup_id.c_str());
+        }
+        if (ImGuiWidget::Button(button_label.c_str(), sel.width, 0)) {
+            Popup::Open(popup_id.c_str());
+        }
+        if (Popup::Begin(popup_id.c_str())) {
+            sel.on_popup();
+            Popup::End();
+        }
+    };
 
     // 附件计数直接写在按钮上，紧凑布局也能看到
     attach_button_->SetLabel(attachments_.empty()
                                  ? "+"
                                  : ("+" + std::to_string(attachments_.size())));
 
+    // ── 两行布局（主聊天窗）：上行输入框占满，下行左侧附件/粘贴/图标选择器 + 右侧模型选择/麦克风/发送 ──
+    if (height_ >= 68.0f) {
+        const float row1_y = y_ + padding_;
+        const float row2_y = row1_y + input_text_h + 10.0f;   // 输入框与按钮行的行距
+
+        {
+            ScopedItemWidth _(content_w);
+            input_text_->Render(cx, row1_y);
+        }
+        if (input_text_->IsEnterPressed()) SubmitCurrentInput();
+
+        // 右组（右对齐选择器 + 麦克风 + 发送）按上帧实测的按钮宽度定位
+        float left_w = attach_button_w_ + paste_button_w_ + kBtnSpacing;  // 附件 + 粘贴
+        float right_w = send_button_w_ + mic_button_w_ + kBtnSpacing;     // 麦克风 + 发送
+        for (const auto& sel : selectors_) {
+            if (!selector_visible(sel)) continue;
+            if (sel.align_right) right_w += sel.width + kBtnSpacing;
+            else left_w += sel.width + kBtnSpacing;
+        }
+        float right_x = x_ + width_ - padding_ - right_w;
+        const float left_end_x = cx + left_w + kBtnSpacing;
+        if (right_x < left_end_x) right_x = left_end_x;
+
+        Layout::SetCursorScreenPos(cx, row2_y);
+        attach_button_->Render();
+        ImGuiWidget::GetItemRectSize(&attach_button_w_, nullptr);
+        Layout::SameLine(0, kBtnSpacing);
+        paste_button_->Render();
+        ImGuiWidget::GetItemRectSize(&paste_button_w_, nullptr);
+        for (auto& sel : selectors_) {
+            if (!selector_visible(sel) || sel.align_right) continue;
+            Layout::SameLine(0, kBtnSpacing);
+            render_selector(sel);
+        }
+
+        Layout::SetCursorScreenPos(right_x, row2_y);
+        bool first_right = true;
+        for (auto& sel : selectors_) {
+            if (!selector_visible(sel) || !sel.align_right) continue;
+            if (!first_right) Layout::SameLine(0, kBtnSpacing);
+            first_right = false;
+            render_selector(sel);
+        }
+        if (!first_right) Layout::SameLine(0, kBtnSpacing);
+        mic_button_->Render();
+        ImGuiWidget::GetItemRectSize(&mic_button_w_, nullptr);
+        Layout::SameLine(0, kBtnSpacing);
+        send_button_->Render();
+        ImGuiWidget::GetItemRectSize(&send_button_w_, &send_button_h_);
+
+        // 中部状态文本（流式 tok/s 等）：左右两组之间居中
+        if (!status_text_.empty()) {
+            float status_w = 0.0f, status_h = 0.0f;
+            ImGuiWidget::GetTextSize(status_text_.c_str(), &status_w, &status_h);
+            const float gap_w = right_x - left_end_x;
+            if (gap_w > status_w + kBtnSpacing * 2.0f) {
+                Layout::SetCursorScreenPos(left_end_x + (gap_w - status_w) * 0.5f,
+                                           row2_y + (send_button_h_ - status_h) * 0.5f);
+                Text::Colored(Colors::Gray55, status_text_.c_str());
+            }
+        }
+        return;
+    }
+
+    // ── 单行紧凑布局（语音气泡等窄高场景，无选择器）──
+    float input_w = content_w * input_ratio_;
+    float kBtnW = (content_w - input_w) / 4.0f;
+    if (kBtnW > 30.0f) kBtnW = 30.0f;
+    if (kBtnW < 16.0f) {
+        kBtnW = 16.0f;
+        input_w = content_w - kBtnW * 4.0f - kBtnSpacing * 3.0f;
+    }
+    float cy = y_ + (height_ - input_text_h) / 2.0f;
+    ScopedItemWidth _(input_w);
+    input_text_->Render(cx, cy);
     if (input_text_->IsEnterPressed()) SubmitCurrentInput();
 
-    Layout::SameLine();
+    Layout::SameLine(0, kBtnSpacing);
     attach_button_->Render();
-    Layout::SameLine();
+    Layout::SameLine(0, kBtnSpacing);
     paste_button_->Render();
-    Layout::SameLine();
+    for (auto& sel : selectors_) {
+        if (!selector_visible(sel)) continue;
+        Layout::SameLine(0, kBtnSpacing);
+        render_selector(sel);
+    }
+    Layout::SameLine(0, kBtnSpacing);
     mic_button_->Render();
-    Layout::SameLine();
+    Layout::SameLine(0, kBtnSpacing);
     send_button_->Render();
 }
 
 void InputPanel::SetInputRatio(float ratio) {
     input_ratio_ = (ratio < 0.0f) ? 0.0f : (ratio > 1.0f) ? 1.0f : ratio;
+}
+
+void InputPanel::RequestPopupReopen(const std::string& id) {
+    for (auto& sel : selectors_) {
+        if (sel.id != id) continue;
+        sel.reopen = true;
+        return;
+    }
+}
+
+void InputPanel::SetActionButton(const std::string& id,
+                                 std::string chip_label,
+                                 std::function<void()> on_click,
+                                 float width) {
+    for (auto& sel : selectors_) {
+        if (sel.id != id) continue;
+        sel.chip_label = std::move(chip_label);
+        sel.on_popup = nullptr;
+        sel.on_click = std::move(on_click);
+        sel.width = width;
+        sel.align_right = false;
+        return;
+    }
+    Selector sel;
+    sel.id = id;
+    sel.chip_label = std::move(chip_label);
+    sel.on_click = std::move(on_click);
+    sel.width = width;
+    selectors_.push_back(std::move(sel));
+}
+
+void InputPanel::SetPopupSelector(const std::string& id,
+                                  std::string chip_label,
+                                  std::function<void()> on_popup,
+                                  float width,
+                                  bool align_right) {
+    for (auto& sel : selectors_) {
+        if (sel.id != id) continue;
+        sel.chip_label = std::move(chip_label);
+        sel.on_popup = std::move(on_popup);
+        sel.width = width;
+        sel.align_right = align_right;
+        return;
+    }
+    Selector sel;
+    sel.id = id;
+    sel.chip_label = std::move(chip_label);
+    sel.on_popup = std::move(on_popup);
+    sel.width = width;
+    sel.align_right = align_right;
+    selectors_.push_back(std::move(sel));
 }
 
 std::string InputPanel::GetText() const {
@@ -264,6 +413,18 @@ void InputPanel::SetText(const std::string& text) {
 
 void InputPanel::SetOnSubmit(SubmitCallback cb) {
     on_submit_ = std::move(cb);
+}
+
+void InputPanel::SetSendLabel(const std::string& label) {
+    if (label.empty()) return;
+    send_label_ = label;
+    send_button_->SetLabel(send_label_);
+}
+
+void InputPanel::SetMultilineInput(float height) {
+    multiline_input_ = true;
+    multiline_input_h_ = height > 0.0f ? height : 36.0f;
+    input_text_->SetMultiline(true, multiline_input_h_);
 }
 
 void InputPanel::SetSendButtonColor(const Color& color) {

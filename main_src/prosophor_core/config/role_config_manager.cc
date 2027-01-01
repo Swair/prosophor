@@ -64,7 +64,7 @@ void RoleConfigManager::HotSwitch(const std::string& role_id,
 
 bool RoleConfigManager::SaveTtsVoice(const std::string& role_id,
                                      const std::string& voice,
-                                     const std::string& backend) {
+                                     const std::string& backend_id) {
     auto rp = ProsophorConfig::BaseDir() / "roles" / (role_id + ".json");
     if (!DirExists(rp.parent_path().string())) {
         LOG_ERROR("RoleConfigManager: roles dir not found: {}", rp.parent_path().string());
@@ -96,9 +96,16 @@ bool RoleConfigManager::SaveTtsVoice(const std::string& role_id,
         rj["tts"]["voice"] = voice;
         changed = true;
     }
-    if (rj["tts"].value("backend", "") != backend) {
-        rj["tts"]["backend"] = backend;
+    if (rj["tts"].value("backend_id", "") != backend_id) {
+        rj["tts"]["backend_id"] = backend_id;
         changed = true;
+    }
+    // 旧键名清理：provider/backend 已被 backend_id 取代，避免两处并存
+    for (const char* legacy_key : {"provider", "backend"}) {
+        if (rj["tts"].contains(legacy_key)) {
+            rj["tts"].erase(legacy_key);
+            changed = true;
+        }
     }
 
     if (changed) {
@@ -109,7 +116,7 @@ bool RoleConfigManager::SaveTtsVoice(const std::string& role_id,
 
 void RoleConfigManager::HotSwitchTtsVoice(const std::string& role_id,
                                           const std::string& voice,
-                                          const std::string& backend) {
+                                          const std::string& backend_id) {
     auto& mgr = AgentSessionManager::GetInstance();
     auto sessions = mgr.GetSessionsByRole(role_id);
     for (auto* session : sessions) {
@@ -117,9 +124,70 @@ void RoleConfigManager::HotSwitchTtsVoice(const std::string& role_id,
         auto* role = session->GetRole();
         if (!role) continue;
         if (!voice.empty()) role->tts_voice = voice;
-        if (!backend.empty()) role->tts_backend = backend;
+        if (!backend_id.empty()) role->tts_backend_id = backend_id;
     }
+    // 会话级 override 后 session role_ 是副本：同步 roles_ 表，UI/精灵读到的才是新值
+    mgr.UpdateRoleTtsConfig(role_id, backend_id, voice);
     LOG_DEBUG("RoleConfigManager: hot-switched TTS for {} sessions for role {}",
+              sessions.size(), role_id);
+}
+
+bool RoleConfigManager::SaveTtsStyle(const std::string& role_id,
+                                     const std::string& style) {
+    auto rp = ProsophorConfig::BaseDir() / "roles" / (role_id + ".json");
+    if (!DirExists(rp.parent_path().string())) {
+        LOG_ERROR("RoleConfigManager: roles dir not found: {}", rp.parent_path().string());
+        return false;
+    }
+    auto content = ReadFile(rp.string());
+    if (!content) {
+        LOG_ERROR("RoleConfigManager: cannot open {} for save", rp.string());
+        return false;
+    }
+    nlohmann::ordered_json rj;
+    try {
+        rj = nlohmann::ordered_json::parse(*content);
+    } catch (const std::exception& e) {
+        LOG_ERROR("RoleConfigManager: failed to parse {}: {}", rp.string(), e.what());
+        return false;
+    }
+
+    bool changed = false;
+    const bool has_tts = rj.contains("tts") && rj["tts"].is_object();
+    if (style.empty()) {
+        // 空 = 正常朗读：不留空键
+        if (has_tts && rj["tts"].contains("style")) {
+            rj["tts"].erase("style");
+            changed = true;
+        }
+    } else {
+        if (!has_tts) {
+            rj["tts"] = nlohmann::ordered_json::object();
+            changed = true;
+        }
+        if (rj["tts"].value("style", "") != style) {
+            rj["tts"]["style"] = style;
+            changed = true;
+        }
+    }
+    if (changed) {
+        WriteOrderedJson(rp.string(), rj, 2);
+    }
+    return changed;
+}
+
+void RoleConfigManager::HotSwitchTtsStyle(const std::string& role_id,
+                                          const std::string& style) {
+    auto& mgr = AgentSessionManager::GetInstance();
+    auto sessions = mgr.GetSessionsByRole(role_id);
+    for (auto* session : sessions) {
+        if (!session) continue;
+        auto* role = session->GetRole();
+        if (!role) continue;
+        role->tts_style = style;
+    }
+    mgr.UpdateRoleTtsStyle(role_id, style);
+    LOG_DEBUG("RoleConfigManager: hot-switched TTS style for {} sessions for role {}",
               sessions.size(), role_id);
 }
 
@@ -228,7 +296,13 @@ void RoleConfigManager::HotReload(const std::string& role_id) {
             role->name = rj.value("role_name", role->name);
             if (rj.contains("tts") && rj["tts"].is_object()) {
                 role->tts_voice = rj["tts"].value("voice", role->tts_voice);
-                role->tts_backend = rj["tts"].value("backend", role->tts_backend);
+                role->tts_backend_id = rj["tts"].value(
+                    "backend_id",
+                    rj["tts"].value("provider",
+                                    rj["tts"].value("backend", role->tts_backend_id)));
+                role->tts_style = rj["tts"].value("style", role->tts_style);
+                mgr.UpdateRoleTtsConfig(role_id, role->tts_backend_id, role->tts_voice);
+                mgr.UpdateRoleTtsStyle(role_id, role->tts_style);
             }
             if (rj.contains("llm") && rj["llm"].is_object()) {
                 role->auto_confirm_tools = rj["llm"].value("auto_confirm_tools", role->auto_confirm_tools);

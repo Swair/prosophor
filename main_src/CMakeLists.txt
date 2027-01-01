@@ -65,6 +65,14 @@ else()
 endif()
 list(APPEND CORE_SOURCES_ALL ${PLATFORM_SOURCES})
 
+# 绿豆 TTS / 芝麻 G2P 单文件引擎是 vendored 第三方代码（内嵌在 lvdou_tts_provider.cc 里）：
+# 对该 TU 关闭告警避免 -Werror 命中
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set_source_files_properties(
+        ${CMAKE_CURRENT_LIST_DIR}/base/voice_interaction/providers/tts/lvdou_tts_provider.cc
+        PROPERTIES COMPILE_OPTIONS "-w")
+endif()
+
 if(NOT PROSOPHOR_BUILD_LLAMA)
     list(FILTER CORE_SOURCES_ALL EXCLUDE REGEX "llamacpp_provider\\.cc$")
 endif()

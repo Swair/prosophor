@@ -33,7 +33,8 @@ bool FileExistsAt(const std::string& path) {
 }  // namespace
 
 struct SherpaAsrProvider::Impl {
-  AsrConfig cfg;
+  AsrConfig cfg;              // 会话级参数（language / inverse_text_normalization）
+  AsrProviderConfig provider; // sherpa-onnx 的模型参数（model_dir / num_threads / prefer_fp32）
   std::mutex mutex;
 
   const SherpaOnnxOfflineRecognizer* recognizer = nullptr;
@@ -44,9 +45,9 @@ struct SherpaAsrProvider::Impl {
   bool EnsureReady(std::string& error) {
     if (recognizer != nullptr) return true;
 
-    const std::string& dir = cfg.sherpa_model_dir;
+    const std::string& dir = provider.model_dir;
     if (dir.empty()) {
-      error = "asr.sherpa_model_dir 未配置（SenseVoice 模型目录）";
+      error = "asr.asr_providers.sherpa-onnx.model_dir 未配置（SenseVoice 模型目录）";
       return false;
     }
     if (!std::filesystem::is_directory(dir)) {
@@ -58,11 +59,11 @@ struct SherpaAsrProvider::Impl {
     const std::string fp32_model = Join(dir, "model.onnx");
     const bool has_int8 = FileExistsAt(int8_model);
     const bool has_fp32 = FileExistsAt(fp32_model);
-    if (cfg.sherpa_prefer_fp32 && has_fp32) {
+    if (provider.prefer_fp32 && has_fp32) {
       model_path = fp32_model;
     } else if (has_int8) {
       model_path = int8_model;
-      if (cfg.sherpa_prefer_fp32) {
+      if (provider.prefer_fp32) {
         LOG_WARN("[SherpaAsr] 配置优先 fp32，但目录内没有 model.onnx，改用 model.int8.onnx");
       }
     } else {
@@ -92,8 +93,8 @@ struct SherpaAsrProvider::Impl {
         cfg.inverse_text_normalization ? 1 : 0;
     rc.model_config.tokens = tokens_path.c_str();
     rc.model_config.num_threads =
-        cfg.sherpa_num_threads > 0
-            ? cfg.sherpa_num_threads
+        provider.num_threads > 0
+            ? provider.num_threads
             : static_cast<int32_t>(
                   std::max(1u, std::min(4u, std::thread::hardware_concurrency())));
     rc.model_config.provider = "cpu";
@@ -150,9 +151,10 @@ struct SherpaAsrProvider::Impl {
   }
 };
 
-SherpaAsrProvider::SherpaAsrProvider(AsrConfig config)
+SherpaAsrProvider::SherpaAsrProvider(AsrConfig config, AsrProviderConfig provider_cfg)
     : impl_(std::make_unique<Impl>()) {
   impl_->cfg = std::move(config);
+  impl_->provider = std::move(provider_cfg);
 }
 
 SherpaAsrProvider::~SherpaAsrProvider() {

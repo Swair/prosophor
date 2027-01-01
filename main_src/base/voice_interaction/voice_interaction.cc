@@ -74,7 +74,21 @@ bool VoiceInteraction::Init(const VoiceInteractionConfig& config,
 
     // 按配置直接创建 provider；是否容忍创建失败由 require_providers 决定
     asr_ = AsrProviderFactory::CreateProvider(config_.asr);
-    tts_ = TtsProviderFactory::CreateProvider(config_.tts);
+
+    // TTS provider 池：只创建当前构建已编译的后端；未编译的配置静默跳过
+    // （settings.json 是跨平台共用的，板端 aidvoice / 桌面 edge-tts 可共存）
+    const std::vector<std::string> available_tts = TtsProviderFactory::AvailableBackends();
+    for (const auto& [backend_id, provider_config] : config_.tts.tts_providers) {
+        if (std::find(available_tts.begin(), available_tts.end(), backend_id) ==
+            available_tts.end()) {
+            LOG_DEBUG("VoiceInteraction: 跳过未编译的 TTS 后端 {}", backend_id.c_str());
+            continue;
+        }
+        auto provider = TtsProviderFactory::CreateProvider(backend_id, provider_config);
+        if (provider) {
+            tts_providers_[backend_id] = std::move(provider);
+        }
+    }
 
     if (config_.warmup_providers) {
         if (asr_) {
@@ -83,18 +97,19 @@ bool VoiceInteraction::Init(const VoiceInteractionConfig& config,
                 LOG_ERROR("VoiceInteraction: ASR 预热失败: {}", warm_error.c_str());
             }
         }
-        if (tts_) {
+        for (auto& [backend_id, provider] : tts_providers_) {
             std::string warm_error;
-            if (!tts_->WarmUp(warm_error)) {   // 预创建（约 2.4s），挪出首播
-                LOG_ERROR("VoiceInteraction: TTS 预热失败: {}", warm_error.c_str());
+            if (!provider->WarmUp(warm_error)) {   // 预创建（约 2.4s），挪出首播
+                LOG_ERROR("VoiceInteraction: TTS({}) 预热失败: {}", backend_id.c_str(),
+                          warm_error.c_str());
             }
         }
     }
 
-    if (config_.require_providers && (asr_ == nullptr || tts_ == nullptr)) {
+    if (config_.require_providers && (asr_ == nullptr || tts_providers_.empty())) {
         error = "语音后端不可用（asr=" + std::string(asr_ ? "ok" : "null") +
-                " tts=" + std::string(tts_ ? "ok" : "null") +
-                "）—— 检查 settings.json 的 asr/tts 段（backend=aidvoice 与模型路径）";
+                " tts=" + std::string(tts_providers_.empty() ? "null" : "ok") +
+                "）—— 检查 settings.json 的 asr 段与 tts_providers 池（backend_id 与模型路径）";
         Stop();
         return false;
     }
@@ -125,6 +140,29 @@ void VoiceInteraction::Start() {
         capture_running_.store(true);
         capture_thread_ = std::thread([this] { CaptureLoop(); });
     }
+}
+
+void VoiceInteraction::ReloadTts(const TtsConfig& tts) {
+    TtsConfig snapshot = tts;
+    {
+        std::lock_guard<std::mutex> lock(tts_cfg_mutex_);
+        config_.tts = snapshot;
+    }
+    // 按新配置重建 provider 池（默认后端 / lvdou 变声旋钮等改动都在 provider 构造里生效）
+    std::lock_guard<std::mutex> lock(tts_mutex_);
+    tts_providers_.clear();
+    const std::vector<std::string> available_tts = TtsProviderFactory::AvailableBackends();
+    for (const auto& [backend_id, provider_config] : snapshot.tts_providers) {
+        if (std::find(available_tts.begin(), available_tts.end(), backend_id) ==
+            available_tts.end()) {
+            continue;
+        }
+        auto provider = TtsProviderFactory::CreateProvider(backend_id, provider_config);
+        if (provider) tts_providers_[backend_id] = std::move(provider);
+    }
+    // 变声参数不在缓存 key 里，重载后旧缓存（同文本/voice/backend）不再有效
+    cache_.Clear();
+    LOG_DEBUG("VoiceInteraction: TTS 配置已热重载（{} 个 provider）", tts_providers_.size());
 }
 
 bool VoiceInteraction::PollAsrResult(std::string& out, int timeout_ms) {
@@ -164,8 +202,13 @@ bool VoiceInteraction::HasPendingAsr() const {
 //   Synthesize()    —— 文本→PCM（同步、带缓存；worker 内部用）
 //   SpeakBlocking() —— worker 专用：合成 + 播放 + 闭麦
 bool VoiceInteraction::Speak(SpeechRequest request) {
+    bool tts_enabled = false;
+    {
+        std::lock_guard<std::mutex> lock(tts_cfg_mutex_);
+        tts_enabled = config_.tts.enabled;
+    }
     if (request.text.empty() || request.voice == "none" ||
-        !config_.tts.enabled || pipeline_ == nullptr) {
+        !tts_enabled || pipeline_ == nullptr) {
         return false;
     }
     // 净化/默认 voice/backend 统一在 Synthesize() 里做一次
@@ -173,7 +216,7 @@ bool VoiceInteraction::Speak(SpeechRequest request) {
 }
 
 bool VoiceInteraction::WarmSpeech(const std::string& text) {
-    return Synthesize(SpeechRequest{text, {}, {}}).success;
+    return Synthesize(SpeechRequest{text, {}, {}, {}}).success;
 }
 
 bool VoiceInteraction::IsSpeaking() const {
@@ -245,13 +288,25 @@ size_t VoiceInteraction::QueuedPlaybackSamples() const {
 }
 
 void VoiceInteraction::NormalizeRequest(SpeechRequest& request) const {
+    {
+        // ReloadTts 可能在 worker 线程外替换 config_.tts，读取时短暂加锁
+        std::lock_guard<std::mutex> lock(tts_cfg_mutex_);
+        if (request.backend_id.empty()) {
+            request.backend_id = config_.tts.default_backend_id;
+        }
+        if (request.voice.empty()) {
+            // role 未指定 voice 时用该 provider 的默认 voice（本地模型 provider 忽略 voice）
+            if (auto it = config_.tts.tts_providers.find(request.backend_id);
+                it != config_.tts.tts_providers.end()) {
+                request.voice = it->second.default_voice;
+            }
+        }
+    }
     if (request.voice.empty()) {
-        request.voice = config_.tts.voice;
+        request.voice = TtsRequest{}.voice;
     }
-    if (request.backend.empty()) {
-        request.backend = config_.tts.backend;
-    }
-    if (config_.sanitize_tts_text) {
+    // 唱歌/说唱保留原文（说唱按换行分词，净化会打乱）
+    if (config_.sanitize_tts_text && request.style.empty()) {
         request.text = SanitizeTtsText(NormalizeTtsWhitespace(request.text));
     }
 }
@@ -287,14 +342,15 @@ AsrResponse VoiceInteraction::Transcribe(const std::vector<int16_t>& pcm) {
 TtsResponse VoiceInteraction::Synthesize(const SpeechRequest& request) {
     SpeechRequest normalized = request;
     NormalizeRequest(normalized);
-    if (normalized.text.empty()) {
+    // 唱歌/说唱可以不带文本（provider 用内置歌词/说唱词）
+    if (normalized.text.empty() && normalized.style.empty()) {
         return {false, "empty text after sanitization", {}, 0, 0};
     }
 
-    const TtsRequest provider_request{normalized.text, normalized.voice};
+    const TtsRequest provider_request{normalized.text, normalized.voice, 24000, 1, normalized.style};
     const TtsCacheKey key{provider_request.text, provider_request.voice,
-                          normalized.backend, provider_request.sample_rate,
-                          provider_request.channels};
+                          normalized.backend_id, provider_request.sample_rate,
+                          provider_request.channels, normalized.style};
     // 缓存查询放在 tts_mutex_ 之前：主线程在播报间隙预合成下一句时会长时间持锁，
     // worker 取已缓存的句子不能排在它后面（否则缓存命中也要等整段合成，句间留缝）。
     TtsResponse cached;
@@ -303,19 +359,46 @@ TtsResponse VoiceInteraction::Synthesize(const SpeechRequest& request) {
     }
 
     std::lock_guard<std::mutex> lock(tts_mutex_);
-    if (!tts_) {
-        return {false, "no provider", {}, 0, 0};
-    }
     // 双检：两个线程并发预合成同一句时，后到者直接复用先到者的结果
     if (cache_.Get(key, cached)) {
         return cached;
     }
+    TtsProvider* provider = EnsureTtsProviderLocked(normalized.backend_id);
+    if (provider == nullptr) {
+        return {false, "no provider", {}, 0, 0};
+    }
 
-    TtsResponse result = tts_->Synthesize(provider_request);
+    TtsResponse result = provider->Synthesize(provider_request);
     if (result.success && !result.pcm.empty()) {
         cache_.Put(key, result);
     }
     return result;
+}
+
+TtsProvider* VoiceInteraction::EnsureTtsProviderLocked(const std::string& backend_id) {
+    auto it = tts_providers_.find(backend_id);
+    if (it != tts_providers_.end()) {
+        return it->second.get();
+    }
+    // Init 未预建（例如 role 在运行期切到池里另一个 provider）时按配置池懒创建
+    TtsProviderConfig provider_config;
+    {
+        std::lock_guard<std::mutex> lock(tts_cfg_mutex_);
+        auto config_it = config_.tts.tts_providers.find(backend_id);
+        if (config_it == config_.tts.tts_providers.end()) {
+            LOG_ERROR("[VoiceInteraction] 未配置的 TTS backend_id '{}'（检查 settings.json 的 tts_providers）",
+                      backend_id.c_str());
+            return nullptr;
+        }
+        provider_config = config_it->second;
+    }
+    auto provider = TtsProviderFactory::CreateProvider(backend_id, provider_config);
+    if (!provider) {
+        return nullptr;
+    }
+    TtsProvider* raw = provider.get();
+    tts_providers_[backend_id] = std::move(provider);
+    return raw;
 }
 
 bool VoiceInteraction::SpeakBlocking(const SpeechRequest& request) {
@@ -427,7 +510,7 @@ void VoiceInteraction::StopAudio() {
     }
     {
         std::lock_guard<std::mutex> lock(tts_mutex_);
-        tts_.reset();
+        tts_providers_.clear();   // 析构 -> 各 provider 释放（aidvoice SDK destroy 等）
     }
     if (audio_out_) {
         audio_out_->Close();

@@ -19,6 +19,7 @@
     "enable_tools": true
   },
   "tts": {
+    "backend_id": "sherpa-onnx",
     "voice": "ja-JP-KeitaNeural"
   }
 }

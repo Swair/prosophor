@@ -118,7 +118,7 @@ bool AidVoiceTtsProvider::EnsureReady(std::string& error) {
         return true;
     }
     if (cfg_.model_dir.empty()) {
-        error = "aidvoice TTS 模型目录未配置（settings.json 的 tts.aidvoice_model_dir）";
+        error = "aidvoice TTS 模型目录未配置（settings.json 的 tts_providers.aidvoice.model_dir）";
         return false;
     }
     std::error_code ec;

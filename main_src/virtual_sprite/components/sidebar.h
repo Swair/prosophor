@@ -15,7 +15,6 @@ namespace prosophor {
 enum class NavItem {
     None = -1,
     Chat,
-    Status,
     Sessions,
     Logs,
     Usage,

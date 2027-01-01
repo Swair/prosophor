@@ -19,9 +19,10 @@ void HashCombine(size_t& seed, size_t value) {
 size_t TtsCacheKeyHash::operator()(const TtsCacheKey& key) const {
     size_t seed = std::hash<std::string>{}(key.text);
     HashCombine(seed, std::hash<std::string>{}(key.voice));
-    HashCombine(seed, std::hash<std::string>{}(key.backend));
+    HashCombine(seed, std::hash<std::string>{}(key.backend_id));
     HashCombine(seed, std::hash<int>{}(key.sample_rate));
     HashCombine(seed, std::hash<int>{}(key.channels));
+    HashCombine(seed, std::hash<std::string>{}(key.style));
     return seed;
 }
 
@@ -29,7 +30,8 @@ TtsAudioCache::TtsAudioCache(size_t max_bytes) : max_bytes_(max_bytes) {}
 
 size_t TtsAudioCache::EntryBytes(const TtsCacheKey& key, const TtsResponse& response) {
     size_t bytes = sizeof(Entry);
-    bytes += key.text.capacity() + key.voice.capacity() + key.backend.capacity();
+    bytes += key.text.capacity() + key.voice.capacity() + key.backend_id.capacity();
+    bytes += key.style.capacity();
     bytes += response.error_msg.capacity();
     bytes += response.pcm.capacity() * sizeof(int16_t);
     return bytes;

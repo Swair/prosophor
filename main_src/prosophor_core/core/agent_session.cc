@@ -46,6 +46,7 @@ AgentSession::AgentSession(const std::string& sid,
         messages_.clear();
         system_prompt_.clear();
     }
+    UpdateRoleInfoSnapshot();
 }
 
 AgentSession::AgentSession(AgentSession&& other) noexcept
@@ -82,6 +83,9 @@ AgentSession::AgentSession(AgentSession&& other) noexcept
       streaming_text_(std::move(other.streaming_text_)),
       streaming_thinking_(std::move(other.streaming_thinking_)),
       mutable_role_(std::move(other.mutable_role_)) {
+    role_id_snapshot_ = other.role_id_snapshot_;
+    provider_snapshot_ = other.provider_snapshot_;
+    model_snapshot_ = other.model_snapshot_;
 }
 
 AgentSession& AgentSession::operator=(AgentSession&& other) noexcept {
@@ -120,6 +124,9 @@ AgentSession& AgentSession::operator=(AgentSession&& other) noexcept {
     streaming_text_ = std::move(other.streaming_text_);
     streaming_thinking_ = std::move(other.streaming_thinking_);
     mutable_role_ = std::move(other.mutable_role_);
+    role_id_snapshot_ = std::move(other.role_id_snapshot_);
+    provider_snapshot_ = std::move(other.provider_snapshot_);
+    model_snapshot_ = std::move(other.model_snapshot_);
     return *this;
 }
 
@@ -178,11 +185,33 @@ void AgentSession::SetOutput(AgentRuntimeState new_state,
     }
 }
 
+void AgentSession::UpdateRoleInfoSnapshot() {
+    std::lock_guard<std::mutex> info_lock(role_info_mutex_);
+    role_id_snapshot_ = role_ ? role_->id : "";
+    provider_snapshot_ = role_ ? role_->provider_prot : "";
+    model_snapshot_ = role_ ? role_->model : "";
+}
+
 RenderSnapshot AgentSession::GetSnapshot() const {
-    std::lock_guard<std::mutex> lock(render_mutex_);
     RenderSnapshot snap;
-    snap.session_id = session_id_;
-    snap.role_id = role_ ? role_->id : "";
+    {
+        // 不持 session_mutex_：worker 会在整轮 Loop 期间持有它（ScopedLock），
+        // UI 每帧取快照会被阻塞；这里读 provider/model 的轻量快照
+        std::lock_guard<std::mutex> info_lock(role_info_mutex_);
+        snap.session_id = session_id_;
+        snap.role_id = role_id_snapshot_;
+        snap.provider = provider_snapshot_;
+        snap.model = model_snapshot_;
+    }
+    std::lock_guard<std::mutex> lock(render_mutex_);
+    // 轮/步计数按全量历史统计（UI 只显示最后 10 条消息，但计数要累计）
+    for (const auto& message : messages_) {
+        if (message.role == "user") {
+            ++snap.turn_count;
+        } else if (message.role == "assistant") {
+            ++snap.step_count;
+        }
+    }
     snap.state = state_;
     snap.state_message = state_message_;
     // 只拷贝最后 10 条用于 UI 渲染，避免随对话增长的全量拷贝
@@ -322,6 +351,7 @@ void AgentSession::ApplyProviderOverride(const std::string& provider_name,
     mutable_role_ = *role_;
     role_ = &mutable_role_.value();
     role_->provider_prot = provider_name;
+    UpdateRoleInfoSnapshot();   // provider 已变，model 随后同步刷新
 
     auto& config = ProsophorConfig::GetInstance();
     auto prov_it = config.llm_providers.find(provider_name);
@@ -347,6 +377,7 @@ void AgentSession::ApplyProviderOverride(const std::string& provider_name,
 
     if (matched) {
         role_->model = matched->model;
+        UpdateRoleInfoSnapshot();
         std::string entry_base_url;
         std::string entry_api_key;
         int entry_timeout = 0;

@@ -30,14 +30,13 @@ public:
 
 class TtsProviderFactory {
 public:
-    /// 创建 provider；未知/配置错误返回 nullptr。
-    static std::unique_ptr<TtsProvider> CreateProvider(const TtsConfig& config);
+    /// 按 backend_id 从 tts_providers 池里的对应配置创建 provider；
+    /// 未知/未编译/配置错误返回 nullptr。
+    static std::unique_ptr<TtsProvider> CreateProvider(
+        const std::string& backend_id, const TtsProviderConfig& config);
 
-    /// 当前构建可选的 TTS 后端（本地离线优先）。
+    /// 当前构建可选的 TTS 后端（全部已编译后端，本地离线优先）。
     static std::vector<std::string> AvailableBackends();
-
-    /// 配置中的 backend 规范化后的实际后端（用于 UI 显示）。
-    static std::string EffectiveBackend(const TtsConfig& config);
 };
 
 }  // namespace prosophor

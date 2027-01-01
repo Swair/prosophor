@@ -42,7 +42,7 @@ struct ModelPaths {
 bool ResolveMeloTtsPaths(const std::string& model_dir, ModelPaths& out,
                          std::string& error) {
   if (model_dir.empty()) {
-    error = "tts.sherpa_model_dir 未配置（MeloTTS 模型目录）";
+    error = "tts.tts_providers.sherpa-onnx.model_dir 未配置（MeloTTS 模型目录）";
     return false;
   }
   if (!std::filesystem::is_directory(model_dir)) {

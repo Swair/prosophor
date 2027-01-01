@@ -253,6 +253,7 @@ struct CameraConfig {
     int keep_frames = 3;                                         // 落盘保留帧数（防 VL 读时被删）
 
     static CameraConfig FromJson(const nlohmann::json& json);
+    nlohmann::ordered_json ToJson() const;
 };
 
 /// 饭点窗口配置（"HH:MM" 原文；解析与判定在 main_src/nutribot/meal_schedule）
@@ -272,6 +273,7 @@ struct MealConfig {
     };
 
     static MealConfig FromJson(const nlohmann::json& json);
+    nlohmann::ordered_json ToJson() const;
 };
 
 /// nutribot 特有装配：成员档案目录与菜品营养库
@@ -292,6 +294,7 @@ struct NutribotConfig {
         "让我看看桌上有什么", "我瞅瞅这盘菜", "嗯，我瞧瞧"};
 
     static NutribotConfig FromJson(const nlohmann::json& json);
+    nlohmann::ordered_json ToJson() const;
 };
 
 /// 机器人底盘/舵机控制（远程主控的 HTTP 接口）
@@ -306,6 +309,7 @@ struct RobotControlConfig {
     long command_timeout_ms = 2000;                  // 单次 HTTP 超时（毫秒）
 
     static RobotControlConfig FromJson(const nlohmann::json& json);
+    nlohmann::ordered_json ToJson() const;
 };
 
 /// Configuration for the Web server (multi-user browser frontend)
@@ -371,6 +375,7 @@ struct ActiveTriggerConfig {
 /// Top-level Prosophor configuration
 struct ProsophorConfig {
     std::string log_level = "info";
+    std::string log_dir = "~/.prosophor/log";  // 日志文件目录（空 = 默认 ~/.prosophor/log）
     std::vector<std::string> default_role = {"default"};  // Default roles (SDL: one sprite per role, TUI: first only)
 
     bool enable_summary = false;     // 是否启用对话摘要（system prompt 指令 + 摘要提取循环）

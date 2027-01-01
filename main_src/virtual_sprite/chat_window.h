@@ -48,7 +48,6 @@ private:
     // View switching
     void RenderCurrentView(int cont_x, int cont_y, int cont_w, int cont_h);
     void RenderChatView(int cont_x, int cont_y, int cont_w, int cont_h);
-    void RenderStatusView(int cont_x, int cont_y, int cont_w, int cont_h);
     void RenderSessionsView(int cont_x, int cont_y, int cont_w, int cont_h);
     void RenderActiveTriggersView(int cont_x, int cont_y, int cont_w, int cont_h);
     void RenderLogsView(int cont_x, int cont_y, int cont_w, int cont_h);
@@ -73,7 +72,6 @@ private:
     void UpdateLayout(int main_w, int main_h);
     void RenderChatContent();
     void RenderRightPanel(int panel_x, int panel_w, int panel_y, int panel_h);
-    void RenderTokenSpeed(int main_x, int main_y, int main_w, int main_h);
     void RenderAboutWindow();
 
     // Tray
@@ -108,7 +106,7 @@ private:
     int  prev_layout_h_   = 0;
 
     // Log filter state
-    int  log_filter_      = 0; // 0=All, 1=DEBUG, 2=INFO, 3=WARN, 4=ERROR
+    int  log_filter_      = 0; // 0=WARN, 1=ERROR（面板只保留异常类日志）
     size_t log_clear_anchor_ = 0; // ring buffer entries to skip after Clear
 
     SubmitCallback submit_cb_;

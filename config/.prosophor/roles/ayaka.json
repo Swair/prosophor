@@ -22,7 +22,7 @@
     "enable_tools": true
   },
   "tts": {
-    "voice": "zh-CN-XiaoxiaoNeural",
-    "backend": "edge-tts"
+    "backend_id": "sherpa-onnx",
+    "voice": "zh-CN-XiaoxiaoNeural"
   }
 }

@@ -166,7 +166,6 @@ int Sidebar::GetWidth() const {
         // ── TOP BAR ── (always visible)
         nav_item(NavItem::Chat,   "\xf0\x9f\x92\xac", L18n.Get("nav_chat").c_str());
         nav_item(NavItem::ActiveTriggers, "\xf0\x9f\x94\x94", L18n.Get("nav_active_triggers").c_str());
-        nav_item(NavItem::Status, "\xf0\x9f\x93\x8a", L18n.Get("nav_status").c_str());
         nav_item(NavItem::Sessions, "\xf0\x9f\x93\x8b", L18n.Get("nav_sessions").c_str());
 
         // ═══ IM 通信 ═══

@@ -10,6 +10,7 @@ namespace prosophor {
 class ProviderEntryCard {
 public:
     ProviderEntryCard(LlmProviderEntryConfig& entry,
+                      const std::string& provider_name,
                       size_t entry_idx,
                       float width,
                       float sm);
@@ -24,6 +25,7 @@ private:
                      float& next_fy);
 
     LlmProviderEntryConfig& entry_;
+    std::string provider_name_;   // anthropic / openai / ollama ...（决定拉取可用模型的协议）
     size_t entry_idx_;
     float width_;
     float sm_;

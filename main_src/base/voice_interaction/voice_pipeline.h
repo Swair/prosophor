@@ -40,11 +40,14 @@ namespace prosophor::voice {
 // ASR 后端：一句 utterance PCM（16k 单声道 int16）→ 文本；空串 = 失败/未听懂
 using TranscribeFn = std::function<std::string(const std::vector<int16_t>&)>;
 
-/// 播报请求：text 必填；voice/backend 为空 = 使用配置默认值
+/// 播报请求：text 必填；backend_id/voice 为空 = 使用配置默认值
+/// （backend_id 选择 tts_providers 里的 provider，来自 role.tts.backend_id）
 struct SpeechRequest {
     std::string text;
     std::string voice;
-    std::string backend;
+    std::string backend_id;
+    /// 可选风格：空 = 正常朗读；"sing" = 唱歌 / "rap" = 说唱（lvdou）
+    std::string style;
 };
 
 // 播报后端：阻塞至播完；false = 失败/被中断
@@ -116,7 +119,7 @@ public:
     /// 实际播放在 TTS worker。
     bool EnqueueSpeech(SpeechRequest request);
     bool EnqueueSpeech(std::string text) {
-        return EnqueueSpeech(SpeechRequest{std::move(text), {}, {}});
+        return EnqueueSpeech(SpeechRequest{std::move(text), {}, {}, {}});
     }
     /// 是否正在播报（含已入队未开播；主循环据此跳过会话轮/感知派发）
     bool IsSpeaking() const { return speaking_.load(); }

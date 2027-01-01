@@ -17,7 +17,7 @@ MAKE ?= make
 NUM_JOB ?= 8
 
 PACKAGE_NAME ?= Prosophor
-PACKAGE_VERSION ?= 0.8.1
+PACKAGE_VERSION ?= 0.8.2
 # BUILD_TYPE ?= RelWithDebInfo
 BUILD_TYPE ?= Debug
 

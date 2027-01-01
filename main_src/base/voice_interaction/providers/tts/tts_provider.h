@@ -18,6 +18,8 @@ struct TtsRequest {
     std::string voice = "zh-CN-XiaoxiaoNeural";
     int sample_rate = 24000;
     int channels = 1;
+    /// 可选风格：空 = 正常朗读；"sing" = 唱歌 / "rap" = 说唱（当前仅 lvdou 支持）
+    std::string style;
 };
 
 /// Result of a synthesis call.

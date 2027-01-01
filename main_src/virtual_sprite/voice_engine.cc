@@ -68,6 +68,7 @@ VoiceEngine::VoiceEngine() {
         return;
     }
     interaction_->Start();
+    applied_tts_sig_ = config.tts.ToJson().dump();   // 已按此配置 Init，无需立即重载
 }
 
 VoiceEngine::~VoiceEngine() {
@@ -105,13 +106,23 @@ void VoiceEngine::StopCapture() {
     media_engine::VoiceChannel::GetInstance().EnableCapture(false);
 }
 
+void VoiceEngine::SyncTtsConfig() {
+    const auto& tts = ProsophorConfig::GetInstance().tts;
+    std::string signature = tts.ToJson().dump();
+    if (signature == applied_tts_sig_) return;
+    applied_tts_sig_ = std::move(signature);
+    interaction_->ReloadTts(tts);
+}
+
 void VoiceEngine::Speak(const std::string& text,
-                         const std::string& backend,
-                         const std::string& voice) {
+                         const std::string& backend_id,
+                         const std::string& voice,
+                         const std::string& style) {
     if (voice == "none" || interaction_ == nullptr) {
         return;  // skip TTS for roles that don't need it
     }
-    interaction_->Speak(voice::SpeechRequest{text, voice, backend});
+    SyncTtsConfig();   // 面板里改的默认后端 / 变声参数热生效
+    interaction_->Speak(voice::SpeechRequest{text, voice, backend_id, style});
 }
 
 }  // namespace prosophor

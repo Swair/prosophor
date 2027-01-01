@@ -8,6 +8,7 @@
 #include "media_engine/media_engine.h"
 #include "common/log_wrapper.h"
 #include "common/i18n.h"
+#include "common/time_wrapper.h"
 #include "prosophor_core/public/agent_engine.h"
 #include "prosophor_core/public/config.h"
 #include "prosophor_core/public/im_bot.h"
@@ -106,6 +107,7 @@ void VirtualSprite::GlobalInit() {
 
         central_window_.SetOnSubmit(
             [](const std::string& msg, const std::vector<std::string>& images) {
+                const auto _cb_start = SteadyClock::Now();
                 auto& engine = AgentEngine::GetInstance();
                 std::string sid = SpriteManager::GetInstance().GetFocusedSession();
                 if (sid.empty()) {
@@ -118,6 +120,7 @@ void VirtualSprite::GlobalInit() {
                 }
                 // 异步：同步版本会在 UI 线程跑完整个 AgentCore::Loop，渲染循环停摆
                 engine.SendUserMessageAsync(sid, msg, images);
+                LOG_INFO("[perf] submit callback {} ms", SteadyClock::ElapsedMillis(_cb_start));
             });
 
         LOG_INFO("Central window created (primary)");
@@ -127,7 +130,7 @@ void VirtualSprite::GlobalInit() {
     {
         const auto& asr_config = ProsophorConfig::GetInstance().asr;
         if (asr_config.enabled) {
-            LOG_INFO("ASR enabled (backend={})", asr_config.backend);
+            LOG_INFO("ASR enabled (backend={})", asr_config.backend_id);
         } else {
             LOG_INFO("ASR disabled in config");
         }

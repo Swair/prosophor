@@ -69,7 +69,8 @@ struct SettingsWindow::SettingsState {
     std::vector<std::string> all_role_ids;
     std::vector<std::string> available_models;
     std::vector<int> role_model_idx;
-    std::vector<int> role_voice_idx;
+    std::vector<int> role_backend_idx;   // 每 role 选中的 tts backend_id 下标（tts.tts_providers）
+    std::vector<int> role_voice_idx;     // 所选 provider 的 voice_list + "none" 下标
     std::vector<std::string> role_names;
 
     // Security
@@ -78,9 +79,7 @@ struct SettingsWindow::SettingsState {
 
     // TTS
     bool tts_enabled = false;
-    std::string tts_backend;
-    std::string edge_voice;
-    bool edge_auto_start = false;
+    std::string default_backend_id;
     char test_text[256]{};
 };
 
@@ -194,9 +193,7 @@ void SettingsWindow::InitState() {
     s_->allow_local_exec = config.security.allow_local_execute;
 
     s_->tts_enabled = config.tts.enabled;
-    s_->tts_backend = config.tts.backend;
-    s_->edge_voice = config.tts.voice.empty() ? "zh-CN-XiaoxiaoNeural" : config.tts.voice;
-    s_->edge_auto_start = config.tts.gs_auto_start;
+    s_->default_backend_id = config.tts.default_backend_id;
 
     if (!config.llamacpp_models.empty()) {
         edit_lm_port_ = config.llamacpp_models[0].port;
@@ -235,11 +232,12 @@ void SettingsWindow::InitState() {
         }
     }
 
-    // Read each role's current model, TTS voice, and display name
+    // Read each role's current model, TTS backend_id/voice, and display name
+    const std::vector<std::string> provider_names = OrderedTtsProviders(config.tts.tts_providers);
     s_->role_model_idx.assign(s_->all_role_ids.size(), 0);
+    s_->role_backend_idx.assign(s_->all_role_ids.size(), 0);
     s_->role_voice_idx.assign(s_->all_role_ids.size(), 0);
     s_->role_names.assign(s_->all_role_ids.size(), "");
-    const auto& voice_list = config.tts.voice_list;
     for (size_t i = 0; i < s_->all_role_ids.size(); ++i) {
         std::string rp = (ProsophorConfig::BaseDir() / "roles" / (s_->all_role_ids[i] + ".json")).string();
         std::ifstream f(rp);
@@ -272,13 +270,30 @@ void SettingsWindow::InitState() {
                 }
             }
 
-            // TTS voice
-            if (rj.contains("tts") && rj["tts"].is_object()) {
-                std::string voice = rj["tts"].value("voice", "");
-                for (size_t vi = 0; vi < voice_list.size(); ++vi) {
-                    if (voice_list[vi] == voice) {
-                        s_->role_voice_idx[i] = static_cast<int>(vi);
+            // TTS backend_id + voice（voice 选项 = 所选 provider 的 voice_list + "none"）
+            if (rj.contains("tts") && rj["tts"].is_object() && !provider_names.empty()) {
+                const std::string backend_id = rj["tts"].value(
+                    "backend_id",
+                    rj["tts"].value("provider", rj["tts"].value("backend", "")));
+                const std::string effective =
+                    backend_id.empty() ? config.tts.default_backend_id : backend_id;
+                for (size_t bi = 0; bi < provider_names.size(); ++bi) {
+                    if (provider_names[bi] == effective) {
+                        s_->role_backend_idx[i] = static_cast<int>(bi);
                         break;
+                    }
+                }
+                const auto& voice_list = config.tts.tts_providers.at(
+                    provider_names[s_->role_backend_idx[i]]).voice_list;
+                const std::string voice = rj["tts"].value("voice", "");
+                if (voice == "none") {
+                    s_->role_voice_idx[i] = static_cast<int>(voice_list.size());
+                } else {
+                    for (size_t vi = 0; vi < voice_list.size(); ++vi) {
+                        if (voice_list[vi] == voice) {
+                            s_->role_voice_idx[i] = static_cast<int>(vi);
+                            break;
+                        }
                     }
                 }
             }
@@ -322,13 +337,13 @@ void SettingsWindow::RenderGeneralTab() {
 
 void SettingsWindow::RenderRolesTab() {
     auto& L = I18n::Instance();
+    auto& config = ProsophorConfig::GetInstance();
+    const std::vector<std::string> provider_names = OrderedTtsProviders(config.tts.tts_providers);
+    std::vector<const char*> provider_cstrs;
+    for (const auto& name : provider_names) provider_cstrs.push_back(name.c_str());
 
     media_engine::Text::Raw(L.Get("roles_select_hint").c_str());
     media_engine::ImGuiWidget::Separator();
-    const auto& voice_list = ProsophorConfig::GetInstance().tts.voice_list;
-    std::vector<const char*> voice_cstrs;
-    for (const auto& v : voice_list) voice_cstrs.push_back(v.c_str());
-    int voice_count = static_cast<int>(voice_cstrs.size());
 
     for (size_t i = 0; i < s_->all_role_ids.size(); ++i) {
         bool checked = (s_->role_checked[i] != 0);
@@ -347,11 +362,29 @@ void SettingsWindow::RenderRolesTab() {
                      model_cstrs.data(), static_cast<int>(model_cstrs.size()),
                      s_->role_model_idx[i]);
 
+        if (provider_names.empty()) continue;
+        // TTS backend_id：选 tts.tts_providers 池中的哪个 provider
         media_engine::Layout::Dummy(24.0f, 0.0f);
         media_engine::Layout::SameLine();
-        SettingLabel("Voice");
-        ComboSetting(("##voice_" + s_->all_role_ids[i]).c_str(),
-                     voice_cstrs.data(), voice_count, s_->role_voice_idx[i]);
+        SettingLabel("TTS Backend");
+        ComboSetting(("##tts_backend_" + s_->all_role_ids[i]).c_str(),
+                     provider_cstrs.data(), static_cast<int>(provider_cstrs.size()),
+                     s_->role_backend_idx[i]);
+
+        // voice 选项跟随所选 provider 的 voice_list，末尾 "none" = 该角色静音
+        const auto& voice_list = config.tts.tts_providers.at(
+            provider_names[s_->role_backend_idx[i]]).voice_list;
+        if (!voice_list.empty()) {
+            std::vector<std::string> options = voice_list;
+            options.push_back("none");
+            std::vector<const char*> voice_cstrs;
+            for (const auto& v : options) voice_cstrs.push_back(v.c_str());
+            media_engine::Layout::SameLine();
+            SettingLabel("Voice");
+            ComboSetting(("##voice_" + s_->all_role_ids[i]).c_str(),
+                         voice_cstrs.data(), static_cast<int>(voice_cstrs.size()),
+                         s_->role_voice_idx[i]);
+        }
     }
 }
 
@@ -446,47 +479,72 @@ void SettingsWindow::RenderSecurityTab() {
 
 void SettingsWindow::RenderTtsTab() {
     auto& L = I18n::Instance();
+    auto& config = ProsophorConfig::GetInstance();
+    const std::vector<std::string> provider_names = OrderedTtsProviders(config.tts.tts_providers);
 
     SettingLabel(L.Get("tts_enabled").c_str());
     CheckboxSetting("##tts_enabled", s_->tts_enabled);
 
     Spacer();
-    SettingLabel(L.Get("tts_backend").c_str());
-    const char* backends[] = {"edge-tts"};
+    SettingLabel(L.Get("tts_default_backend").c_str());
+    std::vector<const char*> provider_cstrs;
+    for (const auto& name : provider_names) provider_cstrs.push_back(name.c_str());
     int be_idx = 0;
-    ComboSetting("##tts_backend", backends, 1, be_idx);
+    for (int i = 0; i < static_cast<int>(provider_names.size()); ++i) {
+        if (provider_names[i] == s_->default_backend_id) { be_idx = i; break; }
+    }
+    if (!provider_cstrs.empty()) {
+        ComboSetting("##tts_default_backend", provider_cstrs.data(),
+                     static_cast<int>(provider_cstrs.size()), be_idx);
+        s_->default_backend_id = provider_names[be_idx];
+    }
 
-    if (s_->tts_backend == "edge-tts") {
+    // 每个 provider 自己的参数（tts.tts_providers 池；role 用 backend_id 选）
+    for (const auto& name : provider_names) {
+        auto& provider = config.tts.tts_providers[name];
         media_engine::ImGuiWidget::Separator();
-        media_engine::Text::Raw("edge-tts");
+        media_engine::Text::Raw(name.c_str());
         Spacer();
-
-        const auto& voice_list = ProsophorConfig::GetInstance().tts.voice_list;
-        std::vector<const char*> voice_cstrs;
-        for (const auto& v : voice_list) voice_cstrs.push_back(v.c_str());
-        int voice_count = static_cast<int>(voice_cstrs.size());
-        int voice_idx = 0;
-        for (int i = 0; i < voice_count; ++i) {
-            if (s_->edge_voice == voice_list[i]) { voice_idx = i; break; }
-        }
-        SettingLabel("Voice");
-        ComboSetting("##edge_voice", voice_cstrs.data(), voice_count, voice_idx);
-        if (voice_idx >= 0 && voice_idx < voice_count)
-            s_->edge_voice = voice_list[voice_idx];
-
-        Spacer();
-        SettingLabel("gs_auto_start");
-        CheckboxSetting("##edge_auto_start", s_->edge_auto_start);
-
-        Spacer();
-        media_engine::ImGuiWidget::Separator();
-        media_engine::Text::Raw("Test");
-        InputTextSetting("##tts_test_text", s_->test_text, sizeof(s_->test_text));
-        media_engine::Layout::SameLine();
-        if (media_engine::ImGuiWidget::Button("Speak", 52.0f, 0)) {
-            if (std::strlen(s_->test_text) > 0) {
-                VoiceEngine::GetInstance().Speak(s_->test_text, s_->tts_backend, s_->edge_voice);
+        if (name == "edge-tts") {
+            auto& voice_list = provider.voice_list;
+            std::vector<const char*> voice_cstrs;
+            for (const auto& v : voice_list) voice_cstrs.push_back(v.c_str());
+            int voice_idx = 0;
+            for (int i = 0; i < static_cast<int>(voice_list.size()); ++i) {
+                if (provider.default_voice == voice_list[i]) { voice_idx = i; break; }
             }
+            SettingLabel("Voice");
+            if (!voice_cstrs.empty())
+                ComboSetting("##tts_edge_voice", voice_cstrs.data(),
+                             static_cast<int>(voice_cstrs.size()), voice_idx);
+            if (voice_idx >= 0 && voice_idx < static_cast<int>(voice_list.size()))
+                provider.default_voice = voice_list[voice_idx];
+        } else {
+            char dir_buf[512];
+            std::strncpy(dir_buf, provider.model_dir.c_str(), sizeof(dir_buf) - 1);
+            dir_buf[sizeof(dir_buf) - 1] = '\0';
+            SettingLabel(L.Get("tts_model_dir").c_str());
+            InputTextSetting("##tts_provider_model_dir", dir_buf, sizeof(dir_buf));
+            provider.model_dir = dir_buf;
+
+            Spacer();
+            SettingLabel(L.Get("tts_speed").c_str());
+            double speed = provider.speed;
+            if (media_engine::ImGuiWidget::SliderFloat("##tts_provider_speed", &speed,
+                                                       0.5f, 2.0f, "%.2f"))
+                provider.speed = static_cast<float>(speed);
+        }
+    }
+
+    Spacer();
+    media_engine::ImGuiWidget::Separator();
+    media_engine::Text::Raw("Test");
+    InputTextSetting("##tts_test_text", s_->test_text, sizeof(s_->test_text));
+    media_engine::Layout::SameLine();
+    if (media_engine::ImGuiWidget::Button("Speak", 52.0f, 0)) {
+        if (std::strlen(s_->test_text) > 0) {
+            // 默认 backend_id + 该 provider 的默认 voice
+            VoiceEngine::GetInstance().Speak(s_->test_text);
         }
     }
 }
@@ -565,21 +623,25 @@ void SettingsWindow::SaveSettings() {
 
     // TTS
     config.tts.enabled = s_->tts_enabled;
-    config.tts.backend = s_->tts_backend;
-    config.tts.voice = s_->edge_voice;
-    LOG_INFO("[SettingsWindow] TTS config saved: enabled={} backend='{}' voice='{}'",
-             config.tts.enabled, config.tts.backend, s_->edge_voice);
+    config.tts.default_backend_id = s_->default_backend_id;
+    LOG_INFO("[SettingsWindow] TTS config saved: enabled={} backend_id='{}'",
+             config.tts.enabled, config.tts.default_backend_id);
 
-    // Per-role TTS voice
-    const auto& voice_list = config.tts.voice_list;
-    int voice_cnt = static_cast<int>(voice_list.size());
+    // Per-role TTS：backend_id + voice（voice 选项 = provider.voice_list + "none"）
+    const std::vector<std::string> provider_names = OrderedTtsProviders(config.tts.tts_providers);
     for (size_t i = 0; i < s_->all_role_ids.size(); ++i) {
-        if (!s_->role_checked[i]) continue;
-        if (s_->role_voice_idx[i] >= 0 && s_->role_voice_idx[i] < voice_cnt) {
-            std::string voice = voice_list[s_->role_voice_idx[i]];
-            RoleConfigManager::SaveTtsVoice(s_->all_role_ids[i], voice, config.tts.backend);
-            RoleConfigManager::HotSwitchTtsVoice(s_->all_role_ids[i], voice, config.tts.backend);
+        if (!s_->role_checked[i] || provider_names.empty()) continue;
+        const int bi = s_->role_backend_idx[i];
+        if (bi < 0 || bi >= static_cast<int>(provider_names.size())) continue;
+        const std::string& backend_id = provider_names[bi];
+        const auto& voice_list = config.tts.tts_providers.at(backend_id).voice_list;
+        std::string voice;
+        if (!voice_list.empty()) {
+            const int vi = s_->role_voice_idx[i];
+            voice = (vi >= 0 && vi < static_cast<int>(voice_list.size())) ? voice_list[vi] : "none";
         }
+        RoleConfigManager::SaveTtsVoice(s_->all_role_ids[i], voice, backend_id);
+        RoleConfigManager::HotSwitchTtsVoice(s_->all_role_ids[i], voice, backend_id);
     }
 
     // Local Models

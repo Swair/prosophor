@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "virtual_sprite/components/speech_bubble.h"
+#include "common/i18n.h"
 
 namespace prosophor {
 
@@ -12,6 +13,7 @@ SpeechBubble::SpeechBubble()
     visible_ = false;  // hidden until double-click toggles
 
     input_panel_ = std::make_unique<media_engine::InputPanel>(0, 0, 0, 0);
+    input_panel_->SetSendLabel(I18n::Instance().Get("btn_send"));
     chat_panel_ = std::make_unique<ChatPanel>(0, 0, 0, 0);
 
     AddChild(input_panel_.get());

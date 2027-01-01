@@ -427,6 +427,19 @@ void AgentEngine::SwitchRole(const std::string& session_id, const std::string& n
     session_manager_->SwitchRoleForSession(session_id, new_role_id);
 }
 
+bool AgentEngine::SwitchSessionModel(const std::string& session_id,
+                                     const std::string& provider,
+                                     const std::string& model) {
+    auto* session = session_manager_->GetSession(session_id);
+    if (session == nullptr) return false;
+    if (ProsophorConfig::GetInstance().llm_providers.find(provider) ==
+        ProsophorConfig::GetInstance().llm_providers.end()) {
+        return false;
+    }
+    session->ApplyProviderOverride(provider, model);
+    return true;
+}
+
 std::vector<std::string> AgentEngine::ListRoles() const {
     return session_manager_->ListRoles();
 }
@@ -438,7 +451,12 @@ std::vector<std::string> AgentEngine::ListSessions() const {
 std::optional<RoleTtsConfig> AgentEngine::GetRoleTtsConfig(const std::string& role_id) const {
     auto tts = session_manager_->GetRoleTtsConfig(role_id);
     if (!tts) return std::nullopt;
-    return RoleTtsConfig{tts->first, tts->second};
+    return RoleTtsConfig{tts->backend_id, tts->voice, tts->style};
+}
+
+std::string AgentEngine::GetRoleReasoningEffort(const std::string& role_id) const {
+    const auto* role = session_manager_->GetRole(role_id);
+    return role ? role->reasoning_effort : std::string();
 }
 
 void AgentEngine::RegisterTool(

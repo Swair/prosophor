@@ -13,6 +13,7 @@
 #include "media_engine/media_engine.h"
 #include "common/log_wrapper.h"
 #include "common/i18n.h"
+#include "common/time_wrapper.h"
 #include "virtual_sprite/voice_engine.h"
 #include "virtual_sprite/panels/panel_helpers.h"
 
@@ -48,6 +49,8 @@ bool ChatWindow::Create(int width, int height) {
     auto input_panel = std::make_unique<media_engine::InputPanel>(0, 0, 100, 100);
     // 发送按钮颜色跟随主题（InputPanel 内部按主题刷新，不锁定颜色）
     input_panel->SetUploadDir((ProsophorConfig::BaseDir() / "uploads").string());
+    input_panel->SetMultilineInput(44.0f);   // 主聊天输入框：两行高（Shift+Enter 换行）
+    input_panel->SetSendLabel(I18n::Instance().Get("btn_send"));   // 「发送」/ "Send"
     if (submit_cb_) input_panel->SetOnSubmit(submit_cb_);
 
     d_ = std::make_unique<PanelData>();
@@ -76,11 +79,14 @@ bool ChatWindow::Create(int width, int height) {
             .Then(media_engine::Color::Slot::FrameBg, media_engine::Colors::SurfaceField)
             .Then(media_engine::Color::Slot::PopupBg, media_engine::Colors::SurfaceCard)
             .Then(media_engine::Color::Slot::Border, media_engine::Colors::PaperBorder);
+        const auto _frame_start = SteadyClock::Now();
         Render();
         if (d_) {
             std::string text = VoiceEngine::GetInstance().PollAsrLatest();
             if (!text.empty()) AppendRecognizedSpeech(text);
         }
+        const int64_t _frame_ms = SteadyClock::ElapsedMillis(_frame_start);
+        if (_frame_ms > 30) LOG_WARN("[perf] slow chat frame {} ms", _frame_ms);
     });
 
     CreateTrayWindow();
@@ -197,7 +203,6 @@ void ChatWindow::RenderChatUI() {
 void ChatWindow::RenderCurrentView(int cont_x, int cont_y, int cont_w, int cont_h) {
     switch (sidebar_.GetActiveItem()) {
         case NavItem::Chat:         RenderChatView(cont_x, cont_y, cont_w, cont_h); break;
-        case NavItem::Status:       RenderStatusView(cont_x, cont_y, cont_w, cont_h); break;
         case NavItem::Sessions:     RenderSessionsView(cont_x, cont_y, cont_w, cont_h); break;
         case NavItem::Logs:         RenderLogsView(cont_x, cont_y, cont_w, cont_h); break;
         case NavItem::Usage:        RenderUsageView(cont_x, cont_y, cont_w, cont_h); break;

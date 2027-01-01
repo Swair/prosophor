@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -20,37 +21,52 @@ struct AidVoiceTtsConfig {
     int timeout_ms = 30000;   // 单次合成等待上限（长句 + 板载负载需要余量）
 };
 
+/// settings.json tts.tts_providers 里单个 provider 的配置（key = backend_id）。
+/// 字段按 backend_id 区分语义（edge-tts 用 default_voice/voice_list，本地模型用 model_dir 等）。
+struct TtsProviderConfig {
+    // edge-tts：role 未指定 voice 时用 default_voice；voice_list 供 UI 下拉
+    std::string default_voice = "zh-CN-XiaoxiaoNeural";
+    std::vector<std::string> voice_list;
+
+    // 本地模型 provider（sherpa-onnx / aidvoice / lvdou）
+    std::string model_dir;
+    int speaker_id = 0;      // sherpa-onnx 说话人 ID
+    float speed = 1.0f;      // 语速倍率（sherpa-onnx / aidvoice / lvdou）
+    int num_threads = 0;     // sherpa-onnx：0 = auto
+    int timeout_ms = 30000;  // aidvoice：单次合成等待上限
+
+    // lvdou 变声：preset 套用内置模板（whisper/child/... 或中文名；空 = 原声），
+    // 数值旋钮非默认值时覆盖模板（对应 web/js/engine.js 的 PLAIN）
+    std::string preset;
+    float pitch = 0.0f;      // 音高（半音，±12 = 一个八度）
+    float range = 1.0f;      // 语调起伏倍数（0 = 平调/机器人）
+    float tract = 1.0f;      // 声道（>1 更细更年轻，<1 更粗）
+    float cord = 1.0f;       // 声带音量（0 = 气声/悄悄话）
+    float air = 1.0f;        // 气流音量
+    float shake = 0.0f;      // 颤抖幅度（半音）
+    int crowd = 1;           // 人数（>=2：多声部混音）
+
+    static TtsProviderConfig FromJson(const nlohmann::json& json);
+    /// 只写该 backend_id 相关的字段，保持 settings.json 各 provider 段干净
+    nlohmann::ordered_json ToJson(const std::string& backend_id) const;
+};
+
 /// Configuration for TTS (Text-to-Speech)
+/// settings.json 的 tts 段：enabled + default_backend_id + tts_providers（provider 池，key = backend_id）。
+/// role.tts.backend_id 选择 provider；tts.default_backend_id 是 role 未指定时的默认。
 struct TtsConfig {
     bool enabled = true;
-    std::string backend = "sherpa-onnx";  // "sherpa-onnx" | "aidvoice" | "edge-tts"（由配置显式指定）
-    std::string voice = "zh-CN-XiaoxiaoNeural";
-
-    // GPT-SoVITS settings
-    std::string gs_url = "http://127.0.0.1:9880";
-    std::string gs_install_path;
-    bool gs_auto_start = true;
-    int gs_port = 9880;
-    std::string gs_ref_audio_path;
-    std::string gs_ref_audio_text;
-    std::string gs_ref_audio_lang = "zh";
-    std::string gs_text_lang = "zh";
-
-    // sherpa-onnx VITS settings（Windows 本地：MeloTTS）
-    std::string sherpa_model_dir;   // dir with model.onnx + tokens.txt + lexicon.txt
-    int   sherpa_speaker_id = 0;
-    float sherpa_speed      = 1.0f;
-    int   sherpa_num_threads = 0;   // 0 = auto
-
-    // aidvoice (MeloTTS) 本地 NPU 后端：backend == "aidvoice" 时生效
-    AidVoiceTtsConfig aidvoice_cfg;
-
-    // edge-tts voice list
-    std::vector<std::string> voice_list;
+    std::string default_backend_id = "edge-tts";
+    std::unordered_map<std::string, TtsProviderConfig> tts_providers;
 
     static TtsConfig FromJson(const nlohmann::json& json);
     nlohmann::ordered_json ToJson() const;
 };
+
+/// provider 池的固定展示顺序：已知后端（edge-tts → sherpa-onnx → aidvoice → lvdou），其余按名字排序。
+/// UI 下拉与配置序列化共用，避免 unordered_map 顺序抖动。
+std::vector<std::string> OrderedTtsProviders(
+    const std::unordered_map<std::string, TtsProviderConfig>& providers);
 
 /// Configuration for aidvoice (SenseVoice) local NPU ASR backend
 struct AidVoiceAsrConfig {
@@ -60,19 +76,31 @@ struct AidVoiceAsrConfig {
     bool reuse_instance = true;  // false = 每句重建实例（1.6s/句，E1 反例时的退路开关）
 };
 
+/// settings.json asr.asr_providers 里单个 provider 的配置（key = backend_id）。
+/// 字段按 backend_id 区分语义。
+struct AsrProviderConfig {
+    // sherpa-onnx（SenseVoice）：目录含 model.int8.onnx|model.onnx + tokens.txt
+    std::string model_dir;
+    int num_threads = 0;        // sherpa-onnx：0 = auto
+    bool prefer_fp32 = false;   // sherpa-onnx：true = 优先 model.onnx（fp32），否则优先 int8
+
+    // aidvoice（本地 NPU SenseVoice）
+    int echo_ms = 15000;        // 单轮推理窗口；SenseVoice 上限 15000
+    int timeout_ms = 20000;     // 单句等待 FINAL 上限（超时返回空串，不阻塞主循环）
+    bool reuse_instance = true; // false = 每句重建实例（1.6s/句，E1 反例时的退路开关）
+
+    static AsrProviderConfig FromJson(const nlohmann::json& json);
+    /// 只写该 backend_id 相关的字段
+    nlohmann::ordered_json ToJson(const std::string& backend_id) const;
+};
+
 /// Configuration for ASR (Automatic Speech Recognition)
+/// asr.backend_id 选 asr.asr_providers 池中的哪个 provider（ASR 无 role 级覆盖）。
 struct AsrConfig {
     bool enabled = false;
     bool push_to_talk = true;         // true: hold M to talk; false: VAD full-duplex always-on
-    std::string backend = "sherpa-onnx";  // "sherpa-onnx"（本地）| "aidvoice"（板端 NPU）
-
-    // aidvoice 本地后端：backend == "aidvoice" 时生效
-    AidVoiceAsrConfig aidvoice_cfg;
-
-    // sherpa-onnx 本地后端（SenseVoice）：目录含 model.int8.onnx|model.onnx + tokens.txt
-    std::string sherpa_model_dir;
-    int sherpa_num_threads = 0;       // 0 = auto
-    bool sherpa_prefer_fp32 = false;  // true = 优先 model.onnx（fp32），否则优先 int8
+    std::string backend_id = "sherpa-onnx";  // "sherpa-onnx"（本地）| "aidvoice"（板端 NPU）
+    std::unordered_map<std::string, AsrProviderConfig> asr_providers;
 
     // ── 会话级识别参数（云端/流式后端使用；本地不支持的项忽略）──
     std::string language;              // 空 = 自动
@@ -87,6 +115,10 @@ struct AsrConfig {
     static AsrConfig FromJson(const nlohmann::json& json);
     nlohmann::ordered_json ToJson() const;
 };
+
+/// ASR provider 池的固定展示顺序：sherpa-onnx → aidvoice，其余按名字排序
+std::vector<std::string> OrderedAsrProviders(
+    const std::unordered_map<std::string, AsrProviderConfig>& providers);
 
 /// Configuration for the resident voice loop（常驻语音回路）
 struct VoiceConfig {

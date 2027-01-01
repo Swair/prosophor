@@ -45,7 +45,7 @@ class AgentSession {
 public:
     // ── 输入/配置─────────────────────────────────────────────
     inline AgentRole* GetRole() const { return role_; }
-    inline void SetRole(AgentRole* r) { role_ = r; }
+    inline void SetRole(AgentRole* r) { role_ = r; UpdateRoleInfoSnapshot(); }
     inline bool GetUseTools() const { return use_tools_; }
     inline void SetUseTools(bool v) { use_tools_ = v; }
     inline bool IsStateless() const { return stateless_; }
@@ -197,7 +197,14 @@ private:
     std::vector<std::string> next_image_paths_;
 
     // ── 会话锁 ────────────────────────────────────────────
-    std::mutex session_mutex_;
+    mutable std::mutex session_mutex_;
+
+    // ── 角色信息快照（GetSnapshot 用；不持 session_mutex_，避免被 worker 的整轮 Loop 锁阻塞）──
+    void UpdateRoleInfoSnapshot();
+    mutable std::mutex role_info_mutex_;
+    std::string role_id_snapshot_;
+    std::string provider_snapshot_;
+    std::string model_snapshot_;
 
     // ── 运行时状态 ────────────────────────────────────────
     SteadyClock::TimePoint created_at_;

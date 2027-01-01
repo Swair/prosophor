@@ -20,14 +20,15 @@ namespace prosophor::voice {
 struct TtsCacheKey {
     std::string text;
     std::string voice;
-    std::string backend;
+    std::string backend_id;
     int sample_rate = 24000;
     int channels = 1;
+    std::string style;
 
     bool operator==(const TtsCacheKey& other) const {
         return text == other.text && voice == other.voice &&
-               backend == other.backend && sample_rate == other.sample_rate &&
-               channels == other.channels;
+               backend_id == other.backend_id && sample_rate == other.sample_rate &&
+               channels == other.channels && style == other.style;
     }
 };
 
