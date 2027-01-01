@@ -838,7 +838,7 @@ cd build && ctest --output-on-failure
 
 ## Related Open Source Projects
 
-Prosophor builds on the following major external projects and models:
+Prosophor stands on the shoulders of the open-source community — heartfelt thanks to the authors and maintainers of the following major projects and models, whose work makes this project possible:
 
 | Project | Used for | License |
 |---------|----------|---------|
