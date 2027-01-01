@@ -4,10 +4,6 @@
 
 // LvdouTtsProvider：绿豆 TTS 本地推理（89 KB 量化模型 + 芝麻 G2P）
 // 纯 CPU、自包含（无第三方依赖），输出 24 kHz 单声道 PCM。
-// 推理引擎内嵌（vendored）自上游两个仓库的单文件实现（.cc 内有完整说明）：
-//   绿豆 TTS   https://github.com/di404/lvdou-tts
-//   芝麻 G2P   https://github.com/di404/zhima-tts
-// 注意：两个上游仓库当前没有 LICENSE 文件，商用/分发前需确认授权。
 
 #include <memory>
 #include <string>
