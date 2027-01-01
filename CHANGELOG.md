@@ -5,7 +5,7 @@
 本期重点：新增纯 CPU 自包含的「绿豆 TTS」本地后端（89KB 模型 + 芝麻 G2P，11 种变声预设 + 8 个变声旋钮，支持唱歌/说唱与 WAV 导出）；TTS/ASR 配置重构为按 backend_id 索引的 provider 池（`tts_providers` / `asr_providers`，旧扁平段自动迁移），`voice` 段收拢 tts/asr、`nutribot` 段收拢 camera/meal/robot，新增 `log_dir`；主聊天输入行改为两行布局并新增 DSH 风格选择器（模型+推理等级 / 权限模式 / TTS 提供商+音色 / TTS 风格）；Provider 面板可拉取远端可用模型；移除「状态」面板，日志面板只保留告警以上。
 
 ### 绿豆 TTS（`base/voice_interaction/providers/tts/lvdou_tts_provider.*`）
-- **内嵌推理引擎**：vendored 两个单文件 C++ 引擎（di404/lvdou-tts 绿豆 TTS + di404/zhima-tts 芝麻 G2P），纯 CPU、无第三方依赖，输出 24 kHz 单声道 PCM；`汉字 → 拼音` 由 10KB `.zg2u` 模型完成，纯拼音文本可直接合成；模型 `lvdou-89kb.lvd` + `g2p.zg2u` 随仓库提供（`config/.prosophor/models/lvdou/`）；CMake 对该 TU 关闭告警（vendored 第三方代码）
+- **内嵌推理引擎**：vendored 两个单文件 C++ 引擎（[di404/lvdou-tts](https://github.com/di404/lvdou-tts) 绿豆 TTS + [di404/zhima-tts](https://github.com/di404/zhima-tts) 芝麻 G2P；上游暂无 LICENSE，商用/分发前需确认授权），纯 CPU、无第三方依赖，输出 24 kHz 单声道 PCM；`汉字 → 拼音` 由 10KB `.zg2u` 模型完成，纯拼音文本可直接合成；模型 `lvdou-89kb.lvd` + `g2p.zg2u` 随仓库提供（`config/.prosophor/models/lvdou/`）；CMake 对该 TU 关闭告警（vendored 第三方代码）
 - **变声旋钮**：`LvdouVoiceParams`（speed / pitch / range / tract / cord / air / shake / crowd）；`ApplyLvdouVoicePreset` 支持 11 个内置预设（lvdou 原声 / whisper 悄悄话 / robot / child / uncle / giant / elf / drama / sleepy / cold / crowd，也接受中文名），`RandomizeLvdouVoice` 随机一组旋钮；配置里显式写出的非默认旋钮覆盖 preset 模板值
 - **style 唱歌 / 说唱**：`TtsRequest.style` 新增 `"sing"` / `"rap"`（lvdou 支持，其余后端忽略）；可无文本（用内置歌词 / 说唱词）；合成时 role 级 `voice` 可传 preset id / 中文名 / `random`（未知值回退 provider 默认音色）；`TtsCacheKey` 增加 `style` 维度；播报净化对 style 非空跳过
 - **工厂**：`TtsProviderFactory` 所有形态都注册 `lvdou`；`AvailableBackends()` 改为返回全部已编译后端（此前只返回第一个）

@@ -438,7 +438,7 @@ VirtualSprite（单例）
 | **多精灵** | 每个精灵是一个透明叠加窗口，拥有独立的 AgentEngine 会话 |
 | **语音气泡** | 云状对话框，含标题栏、消息、输入区、发送按钮、调整手柄 |
 | **角色动画** | 状态驱动的宠物动画（9 种动作类型） |
-| **TTS 音频** | 离线 MeloTTS 语音合成（Windows 走 sherpa-onnx），角色语音输出 |
+| **TTS 音频** | 离线 MeloTTS 语音合成（Windows 走 sherpa-onnx），角色语音输出；绿豆 TTS 变声（[lvdou-tts](https://github.com/di404/lvdou-tts) + [zhima-tts](https://github.com/di404/zhima-tts)） |
 | **语音输入** | 离线 SenseVoice ASR，按键说话 + VAD（Windows 走 sherpa-onnx） |
 | **SDL 聊天窗** | 中央聊天面板，消息历史 + 输入 |
 

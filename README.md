@@ -439,7 +439,7 @@ VirtualSprite (Singleton)
 | **Multi-sprite** | Each sprite is a transparent overlay window with its own AgentEngine session |
 | **SpeechBubble** | Cloud-shaped dialog bubble with title bar, messages, input area, send button, resize handle |
 | **Character animations** | State-driven pet animations via `StateToAction()` mapping (9 action types) |
-| **TTS audio** | Offline MeloTTS speech synthesis (sherpa-onnx, Windows) |
+| **TTS audio** | Offline MeloTTS speech synthesis (sherpa-onnx, Windows); lvdou TTS voice changer ([lvdou-tts](https://github.com/di404/lvdou-tts) + [zhima-tts](https://github.com/di404/zhima-tts)) |
 | **Voice input** | Offline SenseVoice ASR with push-to-talk and VAD (sherpa-onnx, Windows) |
 | **SDL chat window** | Central chat panel with message history + input |
 
