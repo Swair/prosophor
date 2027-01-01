@@ -43,6 +43,7 @@
 - [快速开始](#快速开始)
 - [从源码构建](#从源码构建)
 - [项目结构](#项目结构)
+- [相关开源项目](#相关开源项目)
 - [许可证](#许可证)
 
 ---
@@ -811,6 +812,52 @@ cd build && ctest --output-on-failure
 ├── assets/                     # 游戏资源（图片、音频）
 └── docs/                       # 文档
 ```
+
+---
+
+## 相关开源项目
+
+Prosophor 使用了以下外部开源项目与模型（多数位于 `thirdparty_src/` 或构建时拉取，部分直接内嵌在 `main_src/`，或使用预编译运行时）：
+
+| 项目 | 用途 | 许可证 |
+|------|------|--------|
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | 进程内本地 LLM 推理（`llamacpp` provider） | MIT |
+| [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | 本地 TTS / ASR 运行时（Windows 预编译） | Apache-2.0 |
+| [MeloTTS](https://github.com/myshell-ai/MeloTTS) | 本地 TTS 模型（`vits-melo-tts-zh_en`） | MIT |
+| [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) | 本地 ASR 模型（`SenseVoiceSmall`） | 代码 MIT · 模型权重遵循 FunASR Model License |
+| [lvdou-tts](https://github.com/di404/lvdou-tts) | 89KB 本地 TTS 引擎（`lvdou` provider，内嵌于 `lvdou_tts_provider.cc`） | 上游暂无 LICENSE，分发前需确认授权 |
+| [zhima-tts](https://github.com/di404/zhima-tts) | 芝麻 G2P（汉字 → 拼音）模型，与 lvdou 一同内嵌 | 上游暂无 LICENSE，分发前需确认授权 |
+| [SDL3](https://github.com/libsdl-org/SDL) | 桌面窗口、渲染与音频 | zlib |
+| [SDL3_ttf](https://github.com/libsdl-org/SDL_ttf) | 字体渲染 | zlib |
+| [SDL3_image](https://github.com/libsdl-org/SDL_image) | 图片加载（PNG / WebP） | zlib |
+| [SDL3_mixer](https://github.com/libsdl-org/SDL_mixer) | 音频播放 | zlib |
+| [Dear ImGui](https://github.com/ocornut/imgui) | 即时模式 UI（docking 分支）+ FreeType 字体加载器 | MIT |
+| [FreeType](https://freetype.org/) | 字体栅格化 / 彩色 Emoji（随 SDL3_ttf 内嵌） | FTL / GPLv2 |
+| [libpng](http://www.libpng.org/pub/png/libpng.html) | PNG 解码（随 SDL3_image 内嵌） | libpng |
+| [libwebp](https://chromium.googlesource.com/webm/libwebp) | WebP 解码（随 SDL3_image 内嵌） | BSD-3-Clause |
+| [dr_mp3](https://github.com/mackron/dr_libs) | Edge TTS 输出的 MP3 解码（`base/common/dr_mp3.h`） | Public Domain / MIT-0 |
+| [WebRTC VAD & NS](https://webrtc.googlesource.com/src/) | 语音活动检测 + 噪声抑制（内嵌于 `rtc_wrapper/rtc`） | BSD-3-Clause |
+| [Droid Sans](https://github.com/ocornut/imgui/blob/master/misc/fonts/DroidSans.ttf) | 内嵌基础字体（`droid_sans_font.h`） | Apache-2.0 |
+| [libcurl](https://curl.se/libcurl/) | HTTP / WebSocket 客户端 | curl |
+| [OpenSSL](https://www.openssl.org/) | TLS、SHA-256、UUID | Apache-2.0 |
+| [cpp-httplib](https://github.com/yhirose/cpp-httplib) | Web 服务端 / REST API（`prosophor_web`） | MIT |
+| [spdlog](https://github.com/gabime/spdlog) | 日志 | MIT |
+| [nlohmann/json](https://github.com/nlohmann/json) | JSON | MIT |
+| [zlib](https://zlib.net/) | 压缩 | zlib |
+| [React](https://react.dev/) | Web 前端 UI | MIT |
+| [React Router](https://reactrouter.com/) | Web 前端路由 | MIT |
+| [zustand](https://github.com/pmndrs/zustand) | Web 前端状态管理 | MIT |
+| [Vite](https://vite.dev/) | Web 前端构建 | MIT |
+| [TypeScript](https://www.typescriptlang.org/) | Web 前端语言 | Apache-2.0 |
+| [OpenCV](https://opencv.org/) | NutriBot 视觉：图像解码 / 缩放（板端构建） | Apache-2.0 |
+| [ALSA](https://www.alsa-project.org/) | NutriBot 音频采集 / 播放（Linux 板端） | LGPL-2.1 |
+| AidLux `aidgen` / `aidvoice` / `aidlite` | NutriBot NPU 推理 / 语音 / 视觉 SDK（板端构建，非开源） | Proprietary |
+| [GoogleTest](https://github.com/google/googletest) | 单元测试（`tests/`） | BSD-3-Clause |
+
+说明：
+- 本地 LLM 的可选 GPU 后端在配置阶段检测到 CUDA Toolkit 或 Vulkan 时启用。
+- `edge-tts` 后端直接对接 Microsoft Edge 在线语音 WebSocket 协议，不内嵌第三方代码。
+- lvdou-tts / zhima-tts 上游仓库目前没有 LICENSE 文件，商用或再分发前需确认授权。
 
 ---
 

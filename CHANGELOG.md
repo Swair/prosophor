@@ -48,6 +48,7 @@
 - 日志 ring sink 限级 WARN+（只留告警/错误/严重，避免 INFO/DEBUG 刷屏）；Logs 面板过滤按钮只剩「告警 / 错误」，新增「打开目录」按钮（打开 `log_dir`）
 - 移除「状态」面板：删除 `panels/status_view.cc`、`NavItem::Status`、侧栏项与 `nav_status` / `view_status` i18n 键
 - 新增角色 `nutribot_perception.json`：NutriBot 周期看菜专用（无工具、严格 JSON 提取，aidgen Qwen3-VL-8B）
+- README（中/英）新增 Related Open Source Projects / 相关开源项目 章节：表格列出全部外部开源依赖（llama.cpp、sherpa-onnx、MeloTTS、SenseVoice、lvdou-tts、zhima-tts、SDL3 系列、ImGui、dr_mp3、WebRTC VAD/NS、libcurl、OpenSSL、cpp-httplib、spdlog、nlohmann_json、React/Vite、GoogleTest 等）及许可证；绿豆 TTS 上游仓库链接与授权提醒写入源码注释与配置文档
 
 ## [Unreleased] — 2026-12-13 双主题体系（经典 / 现代玻璃）+ SDL/Web 界面焕新
 
