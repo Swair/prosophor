@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Prosophor — 主动式 Agentic CLI</title>
+<meta name="description" content="Prosophor：基于 C++17 原生构建的主动式 Agent 工具。插件化主动触发架构、多 LLM 提供商、SDL 像素宠物与语音交互，Apache 2.0 开源。" />
+<meta name="keywords" content="Prosophor, Agent, Agentic CLI, C++, TTS, ASR, LLM, 主动触发, MCP, LSP" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Prosophor — 主动式 Agentic CLI" />
+<meta property="og:description" content="从被动响应到主动交互：基于 C++17 的主动式 Agent 工具。" />
+<meta property="og:image" content="assets/prosophor-overview.png" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>" />
+<link rel="stylesheet" href="style.css" />
+<script>
+  // 提前定主题，避免闪烁
+  try {
+    var t = localStorage.getItem('prosophor-site-theme');
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  } catch (e) {}
+</script>
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="#top"><span class="brand-mark">P</span> Prosophor</a>
+    <nav class="nav-links" id="navLinks">
+      <a href="#features">特性</a>
+      <a href="#showcase">特色</a>
+      <a href="#compare">对比</a>
+      <a href="#arch">架构</a>
+      <a href="#start">快速开始</a>
+      <a href="#papers">白皮书</a>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn btn-ghost" href="https://github.com/Swair/prosophor" target="_blank" rel="noreferrer">
+        <svg viewBox="0 0 16 16" class="icon" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+      <button class="btn btn-ghost icon-btn" id="themeBtn" title="切换主题" aria-label="切换主题">☾</button>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+
+<!-- ============ Hero ============ -->
+<section class="hero">
+  <div class="hero-glow a"></div>
+  <div class="hero-glow b"></div>
+  <div class="wrap hero-in">
+    <p class="eyebrow">主动式 AGENTIC CLI</p>
+    <h1>Prosophor</h1>
+    <p class="lede">
+      基于 <strong>C++17 原生构建</strong>的主动式 Agent 工具。超越传统的命令-响应范式，
+      通过<strong>插件化主动触发架构</strong>实现自主感知上下文、预判需求并主动发起交互。
+    </p>
+
+    <div class="hero-actions">
+      <div class="cmd-box">
+        <span class="cmd-ico">▸</span>
+        <code id="cloneCmd">git clone https://github.com/Swair/prosophor.git</code>
+        <button class="copy" data-copy="cloneCmd" title="复制">复制</button>
+      </div>
+      <a class="btn btn-primary" href="https://github.com/Swair/prosophor" target="_blank" rel="noreferrer">GitHub →</a>
+    </div>
+
+    <div class="hero-sub-actions">
+      <a class="btn btn-tint" href="https://github.com/Swair/prosophor/blob/main/README.zh-CN.md" target="_blank" rel="noreferrer">阅读教程</a>
+      <a class="btn btn-tint" href="https://aicodingbox.com/prosophor/overview" target="_blank" rel="noreferrer">官方站</a>
+    </div>
+
+    <figure class="hero-shot reveal">
+      <img src="assets/prosophor-overview.png" alt="Prosophor 主界面（现代玻璃主题）" loading="eager" />
+    </figure>
+
+    <ul class="specs">
+      <li><span>开发语言</span><b>C++17</b></li>
+      <li><span>运行环境</span><b>Linux / macOS / Windows</b></li>
+      <li><span>许可证</span><b>Apache 2.0</b></li>
+      <li><span>前端</span><b>终端 TUI + SDL 图形 UI</b></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ 核心特性 ============ -->
+<section class="section" id="features">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow">核心特性</p>
+      <h2>从被动响应到主动交互</h2>
+    </div>
+    <div class="grid cards">
+      <article class="card reveal" style="--c1:#f59e0b;--c2:#fb923c">
+        <span class="card-ico">⚡</span>
+        <h3>主动触发架构</h3>
+        <p>超越命令-响应范式，支持定时 / 空闲 / 空闲一次三种触发模式，实现主动感知与交互。</p>
+        <div class="tags"><i>periodic</i><i>idle</i><i>idle_once</i></div>
+      </article>
+      <article class="card reveal" style="--c1:#818cf8;--c2:#a78bfa">
+        <span class="card-ico">🤖</span>
+        <h3>REACT Agent 循环</h3>
+        <p>思考 → 行动 → 观察闭环，支持流式推理输出，最大迭代次数可控。</p>
+        <div class="tags"><i>推理</i><i>工具调用</i><i>验证</i></div>
+      </article>
+      <article class="card reveal" style="--c1:#22d3ee;--c2:#60a5fa">
+        <span class="card-ico">🧠</span>
+        <h3>多 LLM 提供商</h3>
+        <p>支持 Anthropic Claude、OpenAI 兼容接口、Ollama、进程内 llama.cpp GGUF 直接加载。</p>
+        <div class="tags"><i>Claude</i><i>Ollama</i><i>OpenAI</i><i>llama.cpp</i></div>
+      </article>
+      <article class="card reveal" style="--c1:#34d399;--c2:#10b981">
+        <span class="card-ico">🔌</span>
+        <h3>插件化工具系统</h3>
+        <p>文件操作、Shell 执行、Web 搜索、Git 操作、MCP 协议、子代理协作。</p>
+        <div class="tags"><i>文件</i><i>Shell</i><i>MCP</i><i>Git</i></div>
+      </article>
+      <article class="card reveal" style="--c1:#f472b6;--c2:#fb7185">
+        <span class="card-ico">🖥️</span>
+        <h3>SDL 图形界面</h3>
+        <p>像素宠物精灵动画、对话气泡、多角色自由切换、Galgame 交互模式。</p>
+        <div class="tags"><i>ImGui</i><i>像素动画</i><i>多窗口</i></div>
+      </article>
+      <article class="card reveal" style="--c1:#c084fc;--c2:#a78bfa">
+        <span class="card-ico">🎭</span>
+        <h3>角色系统</h3>
+        <p>基于角色配置管理多角色身份，支持动态切换和个性化对话策略。</p>
+        <div class="tags"><i>多角色</i><i>配置化</i><i>切换</i></div>
+      </article>
+      <article class="card reveal" style="--c1:#f87171;--c2:#fb7185">
+        <span class="card-ico">🛡️</span>
+        <h3>权限管理</h3>
+        <p>细粒度的工具调用权限控制，支持交互式审批流程。</p>
+        <div class="tags"><i>安全</i><i>审批</i><i>审计</i></div>
+      </article>
+      <article class="card reveal" style="--c1:#2dd4bf;--c2:#22d3ee">
+        <span class="card-ico">🧵</span>
+        <h3>上下文压缩与记忆</h3>
+        <p>智能上下文压缩 Token 用量、文件变更监听自动触发、持久化记忆。</p>
+        <div class="tags"><i>压缩</i><i>记忆</i><i>监听</i></div>
+      </article>
+      <article class="card reveal" style="--c1:#38bdf8;--c2:#818cf8">
+        <span class="card-ico">🔀</span>
+        <h3>提供商系统与模型切换</h3>
+        <p>支持 Anthropic / OpenAI / Ollama / 进程内 llama.cpp 四种提供商，运行时一条命令切换模型。</p>
+        <div class="tags"><i>Anthropic</i><i>Ollama</i><i>Modelfile</i><i>llama.cpp</i></div>
+      </article>
+      <article class="card reveal" style="--c1:#fb923c;--c2:#f87171">
+        <span class="card-ico">🧩</span>
+        <h3>完整性基础设施</h3>
+        <p>MCP 协议客户端、LSP 语言服务器集成、标准 Cron 调度器、Apache 2.0 开源协议。</p>
+        <div class="tags"><i>MCP</i><i>LSP</i><i>Cron</i><i>开源</i></div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 特色：Sprite·Pet·Role·Voice ============ -->
+<section class="section alt" id="showcase">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow">特色</p>
+      <h2>像素精灵 · 虚拟宠物 · 角色系统 · 语音交互</h2>
+      <p class="sec-sub">SDL 图形界面带来的生动交互体验，让 AI 助手不再是冰冷的终端</p>
+    </div>
+    <div class="grid four">
+      <article class="card feature reveal" style="--c1:#f472b6;--c2:#fb7185">
+        <span class="card-ico">👾</span>
+        <h3>Sprite 像素精灵</h3>
+        <ul>
+          <li><strong>VirtualSprite</strong> 引擎 —— 像素宠物精灵动画系统</li>
+          <li>多帧循环动画，<strong>四方向行走</strong>、待机、互动动作</li>
+          <li>精灵<strong>对话气泡</strong>，实时显示 AI 状态与消息</li>
+          <li>多精灵<strong>自由切换</strong>，每个精灵独立动画和个性</li>
+        </ul>
+      </article>
+      <article class="card feature reveal" style="--c1:#f59e0b;--c2:#fb923c">
+        <span class="card-ico">🐾</span>
+        <h3>Pet 虚拟宠物</h3>
+        <ul>
+          <li>像素宠物养成，<strong>情感状态</strong>实时反馈</li>
+          <li><strong>待机动画</strong> —— idle 状态自动触发可爱动作</li>
+          <li>精灵与 AI <strong>联动响应</strong>，交互时宠物做出反应</li>
+          <li><strong>Galgame 模式</strong> —— 视觉小说式对话界面</li>
+        </ul>
+      </article>
+      <article class="card feature reveal" style="--c1:#c084fc;--c2:#a78bfa">
+        <span class="card-ico">🎭</span>
+        <h3>Role 角色系统</h3>
+        <ul>
+          <li>基于 <strong>JSON 配置文件</strong>管理多角色身份</li>
+          <li>运行时<strong>动态切换角色</strong>，每个角色独立对话策略</li>
+          <li>角色定制的 <strong>System Prompt</strong> 和行为风格</li>
+          <li>精灵<strong>绑定角色</strong>，切换角色同步切换精灵外观</li>
+        </ul>
+      </article>
+      <article class="card feature reveal" style="--c1:#22d3ee;--c2:#60a5fa">
+        <span class="card-ico">🔊</span>
+        <h3>Voice 语音交互</h3>
+        <ul>
+          <li><strong>ASR 语音识别</strong> —— SenseVoice 本地引擎</li>
+          <li><strong>TTS 语音合成</strong> —— Edge TTS WebSocket 直连</li>
+          <li><strong>流式播放</strong> —— 实时 PCM 音频流，边合成边播放</li>
+          <li><strong>语音气泡</strong> —— 精灵对话气泡与语音联动</li>
+        </ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 对比表 ============ -->
+<section class="section" id="compare">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow">对比</p>
+      <h2>Prosophor vs 传统 CLI</h2>
+    </div>
+    <div class="table-wrap reveal">
+      <table class="cmp">
+        <thead>
+          <tr><th>维度</th><th class="good">✓ Prosophor</th><th>✗ 传统 CLI</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>交互方式</td><td>主动触发（定时 / 空闲 / 空闲一次）</td><td>被动等待命令</td></tr>
+          <tr><td>架构</td><td>插件化热插拔</td><td>单体架构</td></tr>
+          <tr><td>LLM 支持</td><td>Claude + Ollama + OpenAI + 本地 GGUF</td><td>单一供应商</td></tr>
+          <tr><td>运行环境</td><td>C++17 原生编译，零依赖</td><td>Node.js / 解释型</td></tr>
+          <tr><td>模型切换</td><td>运行时一条命令切换</td><td>需重启 / 改配置</td></tr>
+          <tr><td>记忆系统</td><td>双层架构 + 贝尔曼衰减摘要</td><td>无 / 简单历史</td></tr>
+          <tr><td>协议</td><td>Apache 2.0 开源</td><td>专有协议</td></tr>
+          <tr><td>前端</td><td>终端 TUI + SDL 图形 UI</td><td>仅终端</td></tr>
+          <tr><td>图形界面</td><td>像素宠物 + ImGui + 多角色</td><td>无</td></tr>
+          <tr><td>语音交互</td><td>TTS 合成 + ASR 识别 + 气泡联动</td><td>无</td></tr>
+          <tr><td>角色系统</td><td>13 种内置角色人格</td><td>单一身份</td></tr>
+          <tr><td>插件生态</td><td>热插拔插件脚本</td><td>无扩展性</td></tr>
+          <tr><td>MCP / LSP</td><td>MCP 客户端 + LSP 语言服务器</td><td>无</td></tr>
+          <tr><td>权限控制</td><td>三级细粒度权限管理</td><td>无 / 全开放</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 架构 ============ -->
+<section class="section alt" id="arch">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow">架构</p>
+      <h2>引擎与表现层分离</h2>
+      <p class="sec-sub">prosophor_core 静态库包含所有业务逻辑，无任何 UI 依赖；前端通过注册回调接收输出</p>
+    </div>
+    <div class="arch reveal">
+<pre>前端层：
+  ┌─────────────────┐      ┌──────────────────────────┐
+  │  终端 TUI        │      │  SDL 图形 UI              │
+  │  (AiCoding)      │      │  VirtualSprite            │
+  │  - 行输入        │      │  - 像素宠物精灵动画       │
+  │  - 流式输出      │      │  - 对话气泡 / 多角色      │
+  │  - 权限提示      │      │  - Galgame 模式           │
+  └───────┬─────────┘      └──────────┬────────────────┘
+          │ SetOutputCallback          │
+          ▼                           ▼
+  ┌───────────────────────────────────────────────────┐
+  │  AgentEngine（单例）                                 │
+  │  ┌──────────┬──────────┬──────────┬──────────┐    │
+  │  │ 工具注册 │ 会话管理 │ 供应商   │ 命令注册  │    │
+  │  │   表     │  器      │ 路由器   │   器     │    │
+  │  ├──────────┼──────────┼──────────┼──────────┤    │
+  │  │ 记忆管理 │  LSP     │  MCP     │  Cron    │    │
+  │  │   器     │ 管理器   │  客户端  │ 调度器   │    │
+  │  └──────────┴──────────┴──────────┴──────────┘    │
+  └───────────────────────────────────────────────────┘</pre>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 截图 ============ -->
+<section class="section" id="shots">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow">界面截图</p>
+      <h2>看得见的工作伙伴</h2>
+    </div>
+    <div class="grid shots">
+      <figure class="shot reveal">
+        <img src="assets/show.png" alt="对话与角色：智能体对话界面" loading="lazy" />
+        <figcaption>对话与角色：多角色切换、像素桌宠联动</figcaption>
+      </figure>
+      <figure class="shot reveal">
+        <img src="assets/main-window.png" alt="主窗口：现代玻璃主题" loading="lazy" />
+        <figcaption>主窗口：现代玻璃主题（可切经典主题）</figcaption>
+      </figure>
+      <figure class="shot reveal">
+        <img src="assets/ringbuf_case_1.png" alt="终端 TUI 模式" loading="lazy" />
+        <figcaption>终端 TUI：流式推理、工具调用与执行</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 快速开始 ============ -->
+<section class="section alt" id="start">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow">快速开始</p>
+      <h2>从源码构建</h2>
+    </div>
+    <ol class="steps">
+      <li class="reveal"><span class="n">1</span><code>git clone https://github.com/Swair/prosophor.git</code><em>克隆仓库</em><button class="copy" data-copy>复制</button></li>
+      <li class="reveal"><span class="n">2</span><code>cd prosophor &amp;&amp; make build</code><em>Linux / macOS 构建</em><button class="copy" data-copy>复制</button></li>
+      <li class="reveal"><span class="n">3</span><code>make build_win_sdl</code><em>Windows + SDL 构建</em><button class="copy" data-copy>复制</button></li>
+      <li class="reveal"><span class="n">4</span><code>./build/install/bin/prosophor --frontend sdl</code><em>启动 SDL 图形界面</em><button class="copy" data-copy>复制</button></li>
+    </ol>
+    <div class="note reveal">
+      <p>Prosophor 采用 <strong>Apache 2.0</strong> 开源许可，C++17 原生编译，零运行时依赖。
+      支持 <strong>Linux / macOS / Windows</strong> 三大平台。</p>
+      <p class="note-sub">构建系统：CMake 3.20+ · SDL2 + ImGui 图形界面 · 完整配置见仓库 docs/配置说明.md</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 白皮书 ============ -->
+<section class="section" id="papers">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <p class="eyebrow">白皮书</p>
+      <h2>理论与实践</h2>
+    </div>
+    <div class="grid two">
+      <a class="paper reveal" href="assets/whitepaper-proactive-agents.pdf" target="_blank" rel="noreferrer">
+        <span class="paper-ico">📄</span>
+        <div><h3>Theoretical Foundations of Proactive Interactive Agents</h3><p>主动式交互 Agent 的理论基础</p></div>
+      </a>
+      <a class="paper reveal" href="assets/whitepaper-trigger-architecture.pdf" target="_blank" rel="noreferrer">
+        <span class="paper-ico">📘</span>
+        <div><h3>Whitepaper about Plugin-Based Proactive Multimodal Interaction Trigger Architecture</h3><p>插件化主动多模态交互触发架构白皮书</p></div>
+      </a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-in">
+    <p>© 2026 Prosophor · <a href="https://github.com/Swair/prosophor" target="_blank" rel="noreferrer">GitHub</a> · Apache 2.0 License</p>
+    <p><a href="https://aicodingbox.com/prosophor/overview" target="_blank" rel="noreferrer">AI 神临站 · Prosophor</a></p>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
